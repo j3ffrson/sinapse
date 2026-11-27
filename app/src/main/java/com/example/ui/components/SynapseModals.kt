@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +69,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -898,8 +903,28 @@ fun CollaborationThreadScreen(
     BackHandler { onDismiss() }
 
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val isKeyboardOpen = WindowInsets.ime.getBottom(density) > 0
+    val listState = rememberLazyListState()
+
     var draftText by remember { mutableStateOf("") }
     var draftNoteImageBase64 by remember { mutableStateOf("") }
+    var isPinnedContextExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isKeyboardOpen) {
+        if (isKeyboardOpen) {
+            isPinnedContextExpanded = false
+            if (messages.isNotEmpty()) {
+                listState.animateScrollToItem(messages.lastIndex)
+            }
+        }
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
 
     val helperPhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -920,7 +945,7 @@ fun CollaborationThreadScreen(
             .background(SynapseObsidian)
             .testTag("collaboration_thread_screen")
     ) {
-        // Full-Screen Header Bar
+        // Full-Screen Header Bar (compacts automatically when keyboard is open)
         Surface(
             color = SynapseSurface,
             border = BorderStroke(1.dp, SynapseBorder),
@@ -929,7 +954,10 @@ fun CollaborationThreadScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                    .padding(
+                        horizontal = 8.dp,
+                        vertical = if (isKeyboardOpen) 6.dp else 10.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -943,23 +971,23 @@ fun CollaborationThreadScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
                             color = accentColor.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
-                                text = if (parentType == "SOS") "CHAT DE ASISTENCIA SOS" else "CHAT DE MESA DE ESTUDIO",
+                                text = if (parentType == "SOS") "CHAT SOS" else "CHAT MESA",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accentColor,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                         Text(
@@ -971,33 +999,111 @@ fun CollaborationThreadScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (isKeyboardOpen) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 2,
+                        maxLines = if (isKeyboardOpen) 1 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    if (!isKeyboardOpen) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = spotReference,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SynapseTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(14.dp)
+        // Compact WhatsApp-style Pinned Context Banner (collapsible so it never blocks chat messages)
+        if (detailDescription.isNotBlank() || parentNoteImageBase64.isNotBlank()) {
+            Surface(
+                onClick = { isPinnedContextExpanded = !isPinnedContextExpanded },
+                color = SynapseElevatedSurface,
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pinned_thread_context_banner")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(accentColor)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = spotReference,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SynapseTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (parentType == "SOS") "📌 Duda Fijada del SOS" else "📌 Tema Fijado de la Mesa",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (detailDescription.isNotBlank()) {
+                                Text(
+                                    text = detailDescription,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = if (isPinnedContextExpanded) 6 else 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            color = accentColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = if (isPinnedContextExpanded) {
+                                    "Ocultar"
+                                } else if (parentNoteImageBase64.isNotBlank()) {
+                                    "Ver apuntes"
+                                } else {
+                                    "Ver más"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    if (isPinnedContextExpanded && parentNoteImageBase64.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        NoteImageAttachmentCard(
+                            noteImageBase64 = parentNoteImageBase64,
+                            caption = "Apuntes subidos en la alerta SOS"
                         )
                     }
                 }
@@ -1006,66 +1112,20 @@ fun CollaborationThreadScreen(
 
         // Full-Screen Scrollable Chat Bubbles Area
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .padding(horizontal = 12.dp),
-            contentPadding = PaddingValues(vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (detailDescription.isNotBlank() || parentNoteImageBase64.isNotBlank()) {
-                item(key = "thread_context_header") {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = SynapseElevatedSurface,
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp)
-                    ) {
-                        Row(modifier = Modifier.padding(12.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .width(4.dp)
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(accentColor)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (parentType == "SOS") "📌 Duda Fijada y Apuntes del SOS" else "📌 Tema Fijado de la Mesa",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = accentColor,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (detailDescription.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = detailDescription,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                if (parentNoteImageBase64.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    NoteImageAttachmentCard(
-                                        noteImageBase64 = parentNoteImageBase64,
-                                        caption = "Apuntes subidos en la alerta SOS"
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             if (messages.isEmpty()) {
                 item(key = "empty_messages_placeholder") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .padding(vertical = 20.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
@@ -1106,7 +1166,10 @@ fun CollaborationThreadScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(
+                        horizontal = 12.dp,
+                        vertical = if (isKeyboardOpen) 8.dp else 10.dp
+                    )
             ) {
                 if (draftNoteImageBase64.isNotBlank()) {
                     NoteImageAttachmentCard(
@@ -1114,7 +1177,7 @@ fun CollaborationThreadScreen(
                         caption = "Foto de apuntes lista para enviar",
                         onRemove = { draftNoteImageBase64 = "" }
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 // Quick actions row: In-person assist + Upload helper notes photo
@@ -1133,23 +1196,23 @@ fun CollaborationThreadScreen(
                         },
                         modifier = Modifier
                             .weight(1.1f)
-                            .height(42.dp)
+                            .height(36.dp)
                             .testTag("quick_in_person_message_button"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, SynapseEmerald),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.DirectionsWalk,
                             contentDescription = null,
                             tint = SynapseEmerald,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "¡Voy en persona!",
                             color = SynapseEmerald,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
@@ -1163,23 +1226,23 @@ fun CollaborationThreadScreen(
                         },
                         modifier = Modifier
                             .weight(0.95f)
-                            .height(42.dp)
+                            .height(36.dp)
                             .testTag("thread_pick_note_photo_button"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, SynapseCyan),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.AddPhotoAlternate,
                             contentDescription = "Subir foto de apuntes",
                             tint = SynapseCyan,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Subir Apuntes",
                             color = SynapseCyan,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
@@ -1201,8 +1264,8 @@ fun CollaborationThreadScreen(
                             )
                         },
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(SynapseElevatedSurface)
                             .testTag("thread_sample_note_photo_button")
                     ) {
@@ -1210,12 +1273,12 @@ fun CollaborationThreadScreen(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "Generar apunte de solución de ejemplo",
                             tint = SynapseCyan,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1224,12 +1287,12 @@ fun CollaborationThreadScreen(
                     OutlinedTextField(
                         value = draftText,
                         onValueChange = { draftText = it },
-                        placeholder = { Text("Escribe tu explicación o adjunta foto de tus apuntes...") },
+                        placeholder = { Text("Escribe un mensaje...") },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("thread_message_input"),
                         shape = RoundedCornerShape(14.dp),
-                        maxLines = 4
+                        maxLines = 3
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -1249,7 +1312,7 @@ fun CollaborationThreadScreen(
                             contentColor = Color.White
                         ),
                         modifier = Modifier
-                            .height(54.dp)
+                            .height(50.dp)
                             .testTag("send_thread_message_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Enviar")
