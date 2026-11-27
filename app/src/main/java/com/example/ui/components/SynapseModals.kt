@@ -105,7 +105,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CreateStudyTableDialog(
+fun CreateStudyTableScreen(
     initialZone: CampusZone,
     onDismiss: () -> Unit,
     onCreateTable: (
@@ -129,151 +129,270 @@ fun CreateStudyTableDialog(
 
     val vibes = listOf("Resolución de taller", "Simulacro de parcial", "Práctica en código", "Debate de teoría")
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SynapseObsidian)
+            .testTag("create_table_screen")
     ) {
-        Card(
+        // Full-Screen Header Bar
+        Surface(
+            color = SynapseSurface,
+            border = BorderStroke(1.dp, SynapseBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("close_create_table_fullscreen_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Volver al campus",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(SynapseCyan.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Groups,
+                        contentDescription = null,
+                        tint = SynapseCyan,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Abrir Mesa de Estudio",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Organiza un grupo colaborativo en el campus FESC",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SynapseTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Scrollable Full-Screen Form Body
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .systemBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .testTag("create_table_dialog"),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
-            border = BorderStroke(1.dp, SynapseBorder)
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Card 1: Materia y Tema del Grupo
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(1.2.dp, SynapseCyan.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "1. Materia y Tema de Estudio",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Selecciona o escribe la materia:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SynapseCyan
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FESC_COMMON_SUBJECTS.forEach { preset ->
+                            FilterChip(
+                                selected = subject == preset,
+                                onClick = { subject = preset },
+                                label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = subject,
+                        onValueChange = {
+                            subject = it
+                            if (validationError != null) validationError = null
+                        },
+                        label = { Text("Materia de estudio") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("table_subject_input"),
+                        singleLine = true
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = topic,
+                        onValueChange = {
+                            topic = it
+                            if (validationError != null) validationError = null
+                        },
+                        label = { Text("Tema específico o taller del parcial") },
+                        placeholder = { Text("Ej: Repaso de integrales por partes y ejercicios 1 al 10") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("table_topic_input"),
+                        minLines = 3
+                    )
+                }
+            }
+
+            // Card 2: Ubicación Exacta en el Campus
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(1.dp, SynapseBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "2. Ubicación de la Mesa en el Campus",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Zona del Campus FESC:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SynapseCyan
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CampusZone.entries.forEach { zone ->
+                            FilterChip(
+                                selected = selectedZone == zone,
+                                onClick = { selectedZone = zone },
+                                label = { Text(zone.shortName) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = spotReference,
+                        onValueChange = {
+                            spotReference = it
+                            if (validationError != null) validationError = null
+                        },
+                        label = { Text("Referencia exacta para encontrarte") },
+                        placeholder = { Text("Ej: Piso 2, Mesa 4 cerca a los enchufes") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("table_spot_input"),
+                        singleLine = true
+                    )
+                }
+            }
+
+            // Card 3: Dinámica y Cupos Disponibles
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(1.dp, SynapseBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "3. Dinámica y Capacidad del Grupo",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Dinámica de la mesa:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SynapseCyan
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        vibes.forEach { v ->
+                            FilterChip(
+                                selected = studyVibe == v,
+                                onClick = { studyVibe = v },
+                                label = { Text(v, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Cupos totales en la mesa: $maxSeats estudiantes",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Slider(
+                        value = maxSeats.toFloat(),
+                        onValueChange = { maxSeats = it.roundToInt().coerceIn(2, 10) },
+                        valueRange = 2f..10f,
+                        steps = 7
+                    )
+                }
+            }
+        }
+
+        // Fixed Bottom Action Bar comfortably above the system navigation bar
+        Surface(
+            color = SynapseSurface,
+            border = BorderStroke(1.dp, SynapseBorder),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Groups, contentDescription = null, tint = SynapseCyan)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Abrir Mesa de Estudio",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Cerrar")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text("Materia:", style = MaterialTheme.typography.labelMedium, color = SynapseCyan)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FESC_COMMON_SUBJECTS.take(6).forEach { preset ->
-                        FilterChip(
-                            selected = subject == preset,
-                            onClick = { subject = preset },
-                            label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = subject,
-                    onValueChange = { subject = it },
-                    label = { Text("Materia de estudio") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("table_subject_input"),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = topic,
-                    onValueChange = { topic = it },
-                    label = { Text("Tema específico o taller del parcial") },
-                    placeholder = { Text("Ej: Repaso de integrales por partes y ejercicios 1 al 10") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("table_topic_input"),
-                    minLines = 2
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Zona del Campus FESC:", style = MaterialTheme.typography.labelMedium, color = SynapseCyan)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CampusZone.entries.forEach { zone ->
-                        FilterChip(
-                            selected = selectedZone == zone,
-                            onClick = { selectedZone = zone },
-                            label = { Text(zone.shortName) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = spotReference,
-                    onValueChange = { spotReference = it },
-                    label = { Text("Referencia exacta para encontrarte") },
-                    placeholder = { Text("Ej: Piso 2, Mesa 4 cerca a los enchufes") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("table_spot_input"),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Dinámica de la mesa:", style = MaterialTheme.typography.labelMedium, color = SynapseCyan)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    vibes.forEach { v ->
-                        FilterChip(
-                            selected = studyVibe == v,
-                            onClick = { studyVibe = v },
-                            label = { Text(v, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Cupos totales en la mesa: $maxSeats estudiantes",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Slider(
-                    value = maxSeats.toFloat(),
-                    onValueChange = { maxSeats = it.roundToInt().coerceIn(2, 10) },
-                    valueRange = 2f..10f,
-                    steps = 7
-                )
-
                 if (validationError != null) {
                     Text(
                         text = validationError!!,
                         style = MaterialTheme.typography.bodySmall,
                         color = SynapseCoralSos,
-                        modifier = Modifier.padding(bottom = 8.dp)
+                        modifier = Modifier.padding(bottom = 10.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -281,13 +400,15 @@ fun CreateStudyTableDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, SynapseBorder),
                         modifier = Modifier
                             .weight(0.9f)
-                            .height(46.dp)
+                            .height(50.dp)
                     ) {
-                        Text("Cancelar")
+                        Text("Cancelar", maxLines = 1)
                     }
+
                     Button(
                         onClick = {
                             if (subject.isBlank() || topic.isBlank() || spotReference.isBlank()) {
@@ -304,16 +425,18 @@ fun CreateStudyTableDialog(
                                 onDismiss()
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SynapseCyan,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
-                            .weight(1.3f)
-                            .height(46.dp)
+                            .weight(1.35f)
+                            .height(50.dp)
                             .testTag("confirm_create_table_button")
                     ) {
+                        Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text("Publicar Mesa", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
@@ -324,7 +447,7 @@ fun CreateStudyTableDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LaunchSosAlertDialog(
+fun LaunchSosAlertScreen(
     initialZone: CampusZone,
     onDismiss: () -> Unit,
     onLaunchSos: (
@@ -362,229 +485,350 @@ fun LaunchSosAlertDialog(
 
     val urgencyOptions = listOf("Parcial en 1 hora", "Parcial en 2 horas", "Parcial hoy 6:00 PM", "Parcial mañana")
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SynapseObsidian)
+            .testTag("launch_sos_screen")
     ) {
-        Card(
+        // Full-Screen Header Bar
+        Surface(
+            color = SynapseSurface,
+            border = BorderStroke(1.dp, SynapseBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("close_launch_sos_fullscreen_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Volver al campus",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(SynapseCoralSos.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = null,
+                        tint = SynapseCoralSos,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Emitir Alerta SOS de Parcial",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Comparte tu duda, adjunta tus apuntes y señala tu mesa",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SynapseTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Scrollable Full-Screen Form Body
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .systemBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .testTag("launch_sos_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
-            border = BorderStroke(1.5.dp, SynapseCoralSos)
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Card 1: Materia y Descripción de la Duda
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(1.2.dp, SynapseCoralSos.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "1. Materia y Detalle de tu Duda",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Selecciona la materia:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SynapseCoralSos
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FESC_COMMON_SUBJECTS.forEach { preset ->
+                            FilterChip(
+                                selected = subject == preset,
+                                onClick = { subject = preset },
+                                label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = questionTitle,
+                        onValueChange = {
+                            questionTitle = it
+                            if (validationError != null) validationError = null
+                        },
+                        label = { Text("¿En qué tema o punto necesitas ayuda urgente?") },
+                        placeholder = { Text("Ej: No me da el balance del flujo de caja en el taller") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sos_title_input"),
+                        singleLine = true
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = questionDetail,
+                        onValueChange = {
+                            questionDetail = it
+                            if (validationError != null) validationError = null
+                        },
+                        label = { Text("Describe tu duda específica") },
+                        placeholder = { Text("Explica qué intentaste hacer y en qué paso te bloqueaste...") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sos_detail_input"),
+                        minLines = 3
+                    )
+                }
+            }
+
+            // Card 2: Foto de tus Apuntes o Ejercicio
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(1.dp, SynapseBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "2. Foto de tus Apuntes o Ejercicio (Opcional)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Sube una foto de tu cuaderno o pantalla para que tus compañeros entiendan tu procedimiento antes de llegar a tu mesa.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SynapseTextSecondary
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, SynapseCyan),
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .height(44.dp)
+                                .testTag("sos_pick_note_photo_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = null,
+                                tint = SynapseCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Subir Apuntes",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SynapseCyan,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                noteImageBase64 = generateSampleNoteImageBase64(
+                                    headerTitle = "Apunte SOS • $subject",
+                                    lines = listOf(
+                                        "Tema: ${questionTitle.ifBlank { "Desarrollo del taller de parcial" }}",
+                                        "1) Planteamiento inicial en el cuaderno:",
+                                        "   f(x) = ∫ (2x · cos(x)) dx  [Por partes]",
+                                        "2) u = 2x  => du = 2 dx | dv = cos(x)dx",
+                                        "3) Duda en el signo del segundo término:",
+                                        "   ¿Queda 2x·sen(x) + 2·cos(x) + C?"
+                                    ),
+                                    isMentorSolution = false
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, SynapseBorder),
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .height(44.dp)
+                                .testTag("sos_sample_note_photo_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Apunte Demo",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (noteImageBase64.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        NoteImageAttachmentCard(
+                            noteImageBase64 = noteImageBase64,
+                            caption = "Vista previa de tus apuntes adjuntos",
+                            onRemove = { noteImageBase64 = "" }
+                        )
+                    }
+                }
+            }
+
+            // Card 3: Urgencia y Ubicación Exacta en el Campus
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(1.dp, SynapseBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "3. Urgencia y Ubicación en el Campus",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Nivel de urgencia del parcial:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SynapseCoralSos
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        urgencyOptions.forEach { option ->
+                            FilterChip(
+                                selected = examUrgency == option,
+                                onClick = { examUrgency = option },
+                                label = { Text(option, style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SynapseCoralSos.copy(alpha = 0.24f),
+                                    selectedLabelColor = SynapseCoralSos
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "¿En qué zona del campus estás esperando?",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SynapseCyan
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CampusZone.entries.forEach { zone ->
+                            FilterChip(
+                                selected = selectedZone == zone,
+                                onClick = { selectedZone = zone },
+                                label = { Text(zone.shortName) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = spotReference,
+                        onValueChange = {
+                            spotReference = it
+                            if (validationError != null) validationError = null
+                        },
+                        label = { Text("Mesa exacta o referencia para ubicarte") },
+                        placeholder = { Text("Ej: Cubículo 2, tengo chaqueta gris y portátil") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sos_spot_input"),
+                        singleLine = true
+                    )
+                }
+            }
+        }
+
+        // Fixed Bottom Action Bar comfortably above the system navigation bar
+        Surface(
+            color = SynapseSurface,
+            border = BorderStroke(1.dp, SynapseBorder),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Bolt, contentDescription = null, tint = SynapseCoralSos)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Emitir Alerta SOS de Parcial",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Cerrar")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Materia de la duda:", style = MaterialTheme.typography.labelMedium, color = SynapseCoralSos)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FESC_COMMON_SUBJECTS.take(5).forEach { preset ->
-                        FilterChip(
-                            selected = subject == preset,
-                            onClick = { subject = preset },
-                            label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = questionTitle,
-                    onValueChange = { questionTitle = it },
-                    label = { Text("¿En qué tema o punto necesitas ayuda urgente?") },
-                    placeholder = { Text("Ej: No me da el balance del flujo de caja en el taller") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sos_title_input"),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = questionDetail,
-                    onValueChange = { questionDetail = it },
-                    label = { Text("Describe tu duda específica") },
-                    placeholder = { Text("Explica qué intentaste hacer y en qué paso te bloqueaste...") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sos_detail_input"),
-                    minLines = 3
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Foto de tus apuntes o ejercicio (Opcional):",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SynapseCyan
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SynapseCyan),
-                        modifier = Modifier
-                            .weight(1.1f)
-                            .height(42.dp)
-                            .testTag("sos_pick_note_photo_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AddPhotoAlternate,
-                            contentDescription = null,
-                            tint = SynapseCyan,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Subir Apuntes",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SynapseCyan,
-                            maxLines = 1
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            noteImageBase64 = generateSampleNoteImageBase64(
-                                headerTitle = "Apunte SOS • $subject",
-                                lines = listOf(
-                                    "Tema: ${questionTitle.ifBlank { "Desarrollo del taller de parcial" }}",
-                                    "1) Planteamiento inicial en el cuaderno:",
-                                    "   f(x) = ∫ (2x · cos(x)) dx  [Por partes]",
-                                    "2) u = 2x  => du = 2 dx | dv = cos(x)dx",
-                                    "3) Duda en el signo del segundo término:",
-                                    "   ¿Queda 2x·sen(x) + 2·cos(x) + C?"
-                                ),
-                                isMentorSolution = false
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SynapseBorder),
-                        modifier = Modifier
-                            .weight(0.95f)
-                            .height(42.dp)
-                            .testTag("sos_sample_note_photo_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Apunte Demo",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                if (noteImageBase64.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    NoteImageAttachmentCard(
-                        noteImageBase64 = noteImageBase64,
-                        caption = "Vista previa de tus apuntes adjuntos",
-                        onRemove = { noteImageBase64 = "" }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Nivel de urgencia del parcial:", style = MaterialTheme.typography.labelMedium, color = SynapseCoralSos)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    urgencyOptions.forEach { option ->
-                        FilterChip(
-                            selected = examUrgency == option,
-                            onClick = { examUrgency = option },
-                            label = { Text(option, style = MaterialTheme.typography.labelSmall) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SynapseCoralSos.copy(alpha = 0.24f),
-                                selectedLabelColor = SynapseCoralSos
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("¿En qué zona del campus estás esperando?", style = MaterialTheme.typography.labelMedium, color = SynapseCyan)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CampusZone.entries.forEach { zone ->
-                        FilterChip(
-                            selected = selectedZone == zone,
-                            onClick = { selectedZone = zone },
-                            label = { Text(zone.shortName) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = spotReference,
-                    onValueChange = { spotReference = it },
-                    label = { Text("Mesa exacta o referencia para ubicarte") },
-                    placeholder = { Text("Ej: Cubículo 2, tengo chaqueta gris y portátil") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sos_spot_input"),
-                    singleLine = true
-                )
-
                 if (validationError != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = validationError!!,
                         style = MaterialTheme.typography.bodySmall,
-                        color = SynapseCoralSos
+                        color = SynapseCoralSos,
+                        modifier = Modifier.padding(bottom = 10.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -592,13 +836,15 @@ fun LaunchSosAlertDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, SynapseBorder),
                         modifier = Modifier
                             .weight(0.9f)
-                            .height(46.dp)
+                            .height(50.dp)
                     ) {
-                        Text("Cancelar")
+                        Text("Cancelar", maxLines = 1)
                     }
+
                     Button(
                         onClick = {
                             if (questionTitle.isBlank() || questionDetail.isBlank() || spotReference.isBlank()) {
@@ -616,14 +862,14 @@ fun LaunchSosAlertDialog(
                                 onDismiss()
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SynapseCoralSos,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
-                            .weight(1.3f)
-                            .height(46.dp)
+                            .weight(1.35f)
+                            .height(50.dp)
                             .testTag("confirm_launch_sos_button")
                     ) {
                         Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -78,8 +78,8 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.safeFirebaseAuth
 import com.example.ui.auth.signOut
 import com.example.ui.components.CollaborationThreadScreen
-import com.example.ui.components.CreateStudyTableDialog
-import com.example.ui.components.LaunchSosAlertDialog
+import com.example.ui.components.CreateStudyTableScreen
+import com.example.ui.components.LaunchSosAlertScreen
 import com.example.ui.components.StudentProfileScreen
 import com.example.ui.screens.CampusRadarScreen
 import com.example.ui.screens.SosRadarScreen
@@ -275,7 +275,7 @@ fun MainSynapseScaffold(
         containerColor = SynapseObsidian,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            if (activeThread == null && !showProfileDialog) {
+            if (activeThread == null && !showProfileDialog && launchSosZoneModal == null && createTableZoneModal == null) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = SynapseSurface,
@@ -372,7 +372,7 @@ fun MainSynapseScaffold(
             }
         },
         bottomBar = {
-            if (activeThread == null && !showProfileDialog) {
+            if (activeThread == null && !showProfileDialog && launchSosZoneModal == null && createTableZoneModal == null) {
                 NavigationBar(
                     containerColor = SynapseSurface,
                     windowInsets = WindowInsets.navigationBars
@@ -463,6 +463,8 @@ fun MainSynapseScaffold(
                 .padding(innerPadding)
         ) {
             val currentThread = activeThread
+            val activeLaunchSosZone = launchSosZoneModal
+            val activeCreateTableZone = createTableZoneModal
             if (showProfileDialog) {
                 StudentProfileScreen(
                     profile = profile,
@@ -487,6 +489,37 @@ fun MainSynapseScaffold(
                                 onExitSession()
                             },
                             scope = scope
+                        )
+                    }
+                )
+            } else if (activeCreateTableZone != null) {
+                CreateStudyTableScreen(
+                    initialZone = activeCreateTableZone,
+                    onDismiss = { createTableZoneModal = null },
+                    onCreateTable = { subject, topic, zone, spot, vibe, maxSeats ->
+                        viewModel.createNewStudyTable(
+                            subject = subject,
+                            topic = topic,
+                            campusZone = zone,
+                            spotReference = spot,
+                            studyVibe = vibe,
+                            maxSeats = maxSeats
+                        )
+                    }
+                )
+            } else if (activeLaunchSosZone != null) {
+                LaunchSosAlertScreen(
+                    initialZone = activeLaunchSosZone,
+                    onDismiss = { launchSosZoneModal = null },
+                    onLaunchSos = { subject, title, detail, urgency, zone, spot, noteImageBase64 ->
+                        viewModel.launchSosAlert(
+                            subject = subject,
+                            questionTitle = title,
+                            questionDetail = detail,
+                            examUrgency = urgency,
+                            campusZone = zone,
+                            spotReference = spot,
+                            noteImageBase64 = noteImageBase64
                         )
                     }
                 )
@@ -664,40 +697,5 @@ fun MainSynapseScaffold(
                 }
             }
         }
-    }
-
-    createTableZoneModal?.let { initialZone ->
-        CreateStudyTableDialog(
-            initialZone = initialZone,
-            onDismiss = { createTableZoneModal = null },
-            onCreateTable = { subject, topic, zone, spot, vibe, maxSeats ->
-                viewModel.createNewStudyTable(
-                    subject = subject,
-                    topic = topic,
-                    campusZone = zone,
-                    spotReference = spot,
-                    studyVibe = vibe,
-                    maxSeats = maxSeats
-                )
-            }
-        )
-    }
-
-    launchSosZoneModal?.let { initialZone ->
-        LaunchSosAlertDialog(
-            initialZone = initialZone,
-            onDismiss = { launchSosZoneModal = null },
-            onLaunchSos = { subject, title, detail, urgency, zone, spot, noteImageBase64 ->
-                viewModel.launchSosAlert(
-                    subject = subject,
-                    questionTitle = title,
-                    questionDetail = detail,
-                    examUrgency = urgency,
-                    campusZone = zone,
-                    spotReference = spot,
-                    noteImageBase64 = noteImageBase64
-                )
-            }
-        )
     }
 }
