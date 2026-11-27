@@ -80,7 +80,7 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.CollaborationThreadScreen
 import com.example.ui.components.CreateStudyTableDialog
 import com.example.ui.components.LaunchSosAlertDialog
-import com.example.ui.components.StudentProfileDialog
+import com.example.ui.components.StudentProfileScreen
 import com.example.ui.screens.CampusRadarScreen
 import com.example.ui.screens.SosRadarScreen
 import com.example.ui.screens.StudyTablesScreen
@@ -275,7 +275,7 @@ fun MainSynapseScaffold(
         containerColor = SynapseObsidian,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            if (activeThread == null) {
+            if (activeThread == null && !showProfileDialog) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = SynapseSurface,
@@ -372,7 +372,7 @@ fun MainSynapseScaffold(
             }
         },
         bottomBar = {
-            if (activeThread == null) {
+            if (activeThread == null && !showProfileDialog) {
                 NavigationBar(
                     containerColor = SynapseSurface,
                     windowInsets = WindowInsets.navigationBars
@@ -463,7 +463,34 @@ fun MainSynapseScaffold(
                 .padding(innerPadding)
         ) {
             val currentThread = activeThread
-            if (currentThread != null) {
+            if (showProfileDialog) {
+                StudentProfileScreen(
+                    profile = profile,
+                    onDismiss = { showProfileDialog = false },
+                    onSaveProfile = { name, program, semester, zone, status, subjects ->
+                        viewModel.updateProfileDetails(
+                            displayName = name,
+                            program = program,
+                            semester = semester,
+                            currentZone = zone,
+                            statusMode = status,
+                            enrolledSubjects = subjects
+                        )
+                    },
+                    onReseedCampusDemo = viewModel::seedDefaultCampusScenario,
+                    onSignOut = {
+                        showProfileDialog = false
+                        signOut(
+                            context = context,
+                            credentialManager = credentialManager,
+                            onSignOutComplete = {
+                                onExitSession()
+                            },
+                            scope = scope
+                        )
+                    }
+                )
+            } else if (currentThread != null) {
                 val threadMessages = remember(allMessages, currentThread.parentId) {
                     allMessages.filter { it.parentId == currentThread.parentId }
                 }
@@ -669,35 +696,6 @@ fun MainSynapseScaffold(
                     campusZone = zone,
                     spotReference = spot,
                     noteImageBase64 = noteImageBase64
-                )
-            }
-        )
-    }
-
-    if (showProfileDialog) {
-        StudentProfileDialog(
-            profile = profile,
-            onDismiss = { showProfileDialog = false },
-            onSaveProfile = { name, program, semester, zone, status, subjects ->
-                viewModel.updateProfileDetails(
-                    displayName = name,
-                    program = program,
-                    semester = semester,
-                    currentZone = zone,
-                    statusMode = status,
-                    enrolledSubjects = subjects
-                )
-            },
-            onReseedCampusDemo = viewModel::seedDefaultCampusScenario,
-            onSignOut = {
-                showProfileDialog = false
-                signOut(
-                    context = context,
-                    credentialManager = credentialManager,
-                    onSignOutComplete = {
-                        onExitSession()
-                    },
-                    scope = scope
                 )
             }
         )

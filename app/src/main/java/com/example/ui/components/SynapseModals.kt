@@ -1016,7 +1016,7 @@ fun CollaborationThreadScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StudentProfileDialog(
+fun StudentProfileScreen(
     profile: StudentProfile?,
     onDismiss: () -> Unit,
     onSaveProfile: (
@@ -1048,285 +1048,370 @@ fun StudentProfileDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SynapseObsidian)
+            .testTag("student_profile_screen")
     ) {
-        Card(
+        // Full-Screen Header Bar
+        Surface(
+            color = SynapseSurface,
+            border = BorderStroke(1.dp, SynapseBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("close_profile_fullscreen_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Volver al campus",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(SynapseCyan.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.School,
+                        contentDescription = null,
+                        tint = SynapseCyan,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Perfil Sináptico FESC",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Ajustes de cuenta, accesibilidad visual y estado en el campus",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SynapseTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Scrollable Full-Screen Profile Content
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .systemBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 28.dp)
-                .testTag("student_profile_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
-            border = BorderStroke(1.dp, SynapseBorder)
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Card 1: Accesibilidad Visual y Esquema para Daltónicos
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(
+                    1.2.dp,
+                    if (isSynapseColorblindMode) SynapseCyan else SynapseBorder
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_accessibility_section")
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Visibility,
+                                contentDescription = null,
+                                tint = SynapseCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Accesibilidad: Modo Daltónicos",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (isSynapseColorblindMode) {
+                                        "Activo • Paleta Okabe-Ito de alto contraste"
+                                    } else {
+                                        "Inactivo • Identidad Institucional FESC"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SynapseTextSecondary
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = isSynapseColorblindMode,
+                            onCheckedChange = { isSynapseColorblindMode = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = SynapseCyan
+                            ),
+                            modifier = Modifier.testTag("colorblind_mode_switch")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Fixed 3-column horizontal Row so the badges NEVER stack vertically when toggling Colorblind Mode
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AccessibilityLegendBadge(
+                            modifier = Modifier.weight(1f),
+                            roleTitle = "Principal",
+                            colorName = if (isSynapseColorblindMode) "Azul Cobalto" else "Rojo FESC",
+                            color = SynapseCyan
+                        )
+                        AccessibilityLegendBadge(
+                            modifier = Modifier.weight(1f),
+                            roleTitle = "Cupos / OK",
+                            colorName = if (isSynapseColorblindMode) "Turquesa" else "Verde",
+                            color = SynapseEmerald
+                        )
+                        AccessibilityLegendBadge(
+                            modifier = Modifier.weight(1f),
+                            roleTitle = "Alerta SOS",
+                            colorName = if (isSynapseColorblindMode) "Naranja" else "Rojo Alerta",
+                            color = SynapseCoralSos
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { isSynapseColorblindMode = !isSynapseColorblindMode },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isSynapseColorblindMode) SynapseEmerald else SynapseCyan,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .height(44.dp)
+                                .testTag("colorblind_mode_toggle_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isSynapseColorblindMode) Icons.Default.CheckCircle else Icons.Default.Palette,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isSynapseColorblindMode) "Daltónico Activo" else "Modo Daltónico",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { isSynapseDarkMode = !isSynapseDarkMode },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, SynapseBorder),
+                            modifier = Modifier
+                                .weight(0.85f)
+                                .height(44.dp)
+                                .testTag("profile_theme_toggle_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isSynapseDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isSynapseDarkMode) "Modo Claro" else "Modo Oscuro",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Card 2: Datos Académicos FESC
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(1.dp, SynapseBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Datos Académicos en el Campus",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it },
+                        label = { Text("Tu nombre en el campus") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Programa Académico FESC:", style = MaterialTheme.typography.labelMedium, color = SynapseCyan)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FESC_PROGRAMS.forEach { prog ->
+                            FilterChip(
+                                selected = selectedProgram == prog,
+                                onClick = { selectedProgram = prog },
+                                label = { Text(prog, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Semestre actual: $semester° Semestre",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Slider(
+                        value = semester.toFloat(),
+                        onValueChange = { semester = it.roundToInt().coerceIn(1, 10) },
+                        valueRange = 1f..10f,
+                        steps = 8
+                    )
+                }
+            }
+
+            // Card 3: Estado en Vivo, Ubicación y Materias
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
+                border = BorderStroke(1.dp, SynapseBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Estado Sináptico y Materias",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Tu Estado en el Campus:", style = MaterialTheme.typography.labelMedium, color = SynapseVioletLight)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StudentStatusMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = selectedStatus == mode,
+                                onClick = { selectedStatus = mode },
+                                label = { Text(mode.badgeText, style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SynapseViolet.copy(alpha = 0.24f),
+                                    selectedLabelColor = SynapseVioletLight
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Ubicación actual en el campus:", style = MaterialTheme.typography.labelMedium, color = SynapseEmerald)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CampusZone.entries.forEach { zone ->
+                            FilterChip(
+                                selected = selectedZone == zone,
+                                onClick = { selectedZone = zone },
+                                label = { Text(zone.shortName, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Materias que estás preparando:", style = MaterialTheme.typography.labelMedium, color = SynapseCyan)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FESC_COMMON_SUBJECTS.forEach { subj ->
+                            val isPicked = subj in selectedSubjects
+                            FilterChip(
+                                selected = isPicked,
+                                onClick = {
+                                    selectedSubjects = if (isPicked && selectedSubjects.size > 1) {
+                                        selectedSubjects - subj
+                                    } else {
+                                        (selectedSubjects + subj).distinct().take(6)
+                                    }
+                                },
+                                label = { Text(subj, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fixed Bottom Action Bar with generous padding
+        Surface(
+            color = SynapseSurface,
+            border = BorderStroke(1.dp, SynapseBorder),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.School, contentDescription = null, tint = SynapseCyan)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Perfil Sináptico FESC",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Cerrar")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Accesibilidad Visual y Esquema para Daltónicos
-                Surface(
-                    color = SynapseElevatedSurface,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSynapseColorblindMode) SynapseCyan else SynapseBorder
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_accessibility_section")
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Visibility,
-                                    contentDescription = null,
-                                    tint = SynapseCyan,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = "Accesibilidad: Modo Daltónicos",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (isSynapseColorblindMode) {
-                                            "Activo • Paleta Okabe-Ito (Azul Cobalto / Turquesa / Naranja)"
-                                        } else {
-                                            "Inactivo • Identidad Institucional FESC (Rojo / Verde)"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SynapseTextSecondary
-                                    )
-                                }
-                            }
-                            Switch(
-                                checked = isSynapseColorblindMode,
-                                onCheckedChange = { isSynapseColorblindMode = it },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = SynapseCyan
-                                ),
-                                modifier = Modifier.testTag("colorblind_mode_switch")
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Semantic color legend pills so the user immediately sees the safe contrast
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            AccessibilityLegendBadge(
-                                label = if (isSynapseColorblindMode) "Principal: Azul Cobalto" else "Principal: Rojo FESC",
-                                color = SynapseCyan
-                            )
-                            AccessibilityLegendBadge(
-                                label = if (isSynapseColorblindMode) "Cupos/OK: Azul Turquesa" else "Cupos/OK: Verde",
-                                color = SynapseEmerald
-                            )
-                            AccessibilityLegendBadge(
-                                label = if (isSynapseColorblindMode) "SOS: Naranja Vermellón" else "SOS: Rojo Alerta",
-                                color = SynapseCoralSos
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = { isSynapseColorblindMode = !isSynapseColorblindMode },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSynapseColorblindMode) SynapseEmerald else SynapseCyan,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .weight(1.15f)
-                                    .height(42.dp)
-                                    .testTag("colorblind_mode_toggle_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isSynapseColorblindMode) Icons.Default.CheckCircle else Icons.Default.Palette,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isSynapseColorblindMode) "Daltónico Activo" else "Modo Daltónico",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = { isSynapseDarkMode = !isSynapseDarkMode },
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, SynapseBorder),
-                                modifier = Modifier
-                                    .weight(0.85f)
-                                    .height(42.dp)
-                                    .testTag("profile_theme_toggle_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isSynapseDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (isSynapseDarkMode) "Claro" else "Oscuro",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text("Tu nombre en el campus") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Programa Académico FESC:", style = MaterialTheme.typography.labelMedium, color = SynapseCyan)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FESC_PROGRAMS.forEach { prog ->
-                        FilterChip(
-                            selected = selectedProgram == prog,
-                            onClick = { selectedProgram = prog },
-                            label = { Text(prog, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Semestre actual: $semester° Semestre",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Slider(
-                    value = semester.toFloat(),
-                    onValueChange = { semester = it.roundToInt().coerceIn(1, 10) },
-                    valueRange = 1f..10f,
-                    steps = 8
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Tu Estado en el Campus:", style = MaterialTheme.typography.labelMedium, color = SynapseVioletLight)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    StudentStatusMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = selectedStatus == mode,
-                            onClick = { selectedStatus = mode },
-                            label = { Text(mode.badgeText, style = MaterialTheme.typography.labelSmall) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SynapseViolet.copy(alpha = 0.24f),
-                                selectedLabelColor = SynapseVioletLight
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Ubicación actual en el campus:", style = MaterialTheme.typography.labelMedium, color = SynapseEmerald)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CampusZone.entries.forEach { zone ->
-                        FilterChip(
-                            selected = selectedZone == zone,
-                            onClick = { selectedZone = zone },
-                            label = { Text(zone.shortName, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Materias que estás preparando:", style = MaterialTheme.typography.labelMedium, color = SynapseCyan)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FESC_COMMON_SUBJECTS.forEach { subj ->
-                        val isPicked = subj in selectedSubjects
-                        FilterChip(
-                            selected = isPicked,
-                            onClick = {
-                                selectedSubjects = if (isPicked && selectedSubjects.size > 1) {
-                                    selectedSubjects - subj
-                                } else {
-                                    (selectedSubjects + subj).distinct().take(6)
-                                }
-                            },
-                            label = { Text(subj, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp), color = SynapseBorder)
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1368,7 +1453,7 @@ fun StudentProfileDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Button(
                     onClick = {
@@ -1392,10 +1477,8 @@ fun StudentProfileDialog(
                         contentColor = Color.White
                     )
                 ) {
-                    Text("Guardar Perfil y Estado en Vivo", fontWeight = FontWeight.Bold)
+                    Text("Guardar Perfil y Estado en Vivo", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
             }
         }
     }
@@ -1403,30 +1486,50 @@ fun StudentProfileDialog(
 
 @Composable
 private fun AccessibilityLegendBadge(
-    label: String,
+    modifier: Modifier = Modifier,
+    roleTitle: String,
+    colorName: String,
     color: Color
 ) {
     Surface(
-        color = color.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(50),
+        modifier = modifier,
+        color = color.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(color)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = roleTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SynapseTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = label,
+                text = colorName,
                 style = MaterialTheme.typography.labelSmall,
                 color = color,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
