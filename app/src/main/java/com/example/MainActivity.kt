@@ -77,7 +77,7 @@ import com.example.data.repository.SynapseRepository
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.safeFirebaseAuth
 import com.example.ui.auth.signOut
-import com.example.ui.components.CollaborationThreadDialog
+import com.example.ui.components.CollaborationThreadScreen
 import com.example.ui.components.CreateStudyTableDialog
 import com.example.ui.components.LaunchSosAlertDialog
 import com.example.ui.components.StudentProfileDialog
@@ -225,7 +225,9 @@ private data class ActiveThreadContext(
     val parentType: String,
     val title: String,
     val subtitle: String,
-    val spotReference: String
+    val spotReference: String,
+    val detailDescription: String = "",
+    val parentNoteImageBase64: String = ""
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -273,181 +275,185 @@ fun MainSynapseScaffold(
         containerColor = SynapseObsidian,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = SynapseSurface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
+            if (activeThread == null) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = SynapseSurface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(SynapseCyan.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Hub,
+                                    contentDescription = null,
+                                    tint = SynapseCyan,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.padding(end = 6.dp)) {
+                                Text(
+                                    text = "FESC Synapse",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Campus • ${userDefaultZone.shortName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SynapseCyan,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        Surface(
+                            onClick = { launchSosZoneModal = selectedZone ?: userDefaultZone },
+                            color = SynapseCoralSos.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, SynapseCoralSos),
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(SynapseCyan.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
+                                .padding(end = 6.dp)
+                                .testTag("topbar_sos_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Bolt,
+                                    contentDescription = "Lanzar SOS",
+                                    tint = SynapseCoralSos,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "SOS",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SynapseCoralSos,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { isSynapseDarkMode = !isSynapseDarkMode },
+                            modifier = Modifier.testTag("topbar_theme_toggle_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Hub,
-                                contentDescription = null,
+                                imageVector = if (isSynapseDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = if (isSynapseDarkMode) "Cambiar a modo claro" else "Cambiar a modo oscuro",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { showProfileDialog = true },
+                            modifier = Modifier.testTag("open_profile_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccountCircle,
+                                contentDescription = "Perfil Estudiantil",
                                 tint = SynapseCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.padding(end = 6.dp)) {
-                            Text(
-                                text = "FESC Synapse",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "Campus • ${userDefaultZone.shortName}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SynapseCyan,
-                                maxLines = 1
+                                modifier = Modifier.size(28.dp)
                             )
                         }
                     }
-                },
-                actions = {
-                    Surface(
-                        onClick = { launchSosZoneModal = selectedZone ?: userDefaultZone },
-                        color = SynapseCoralSos.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, SynapseCoralSos),
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .testTag("topbar_sos_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Bolt,
-                                contentDescription = "Lanzar SOS",
-                                tint = SynapseCoralSos,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "SOS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SynapseCoralSos,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { isSynapseDarkMode = !isSynapseDarkMode },
-                        modifier = Modifier.testTag("topbar_theme_toggle_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isSynapseDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                            contentDescription = if (isSynapseDarkMode) "Cambiar a modo claro" else "Cambiar a modo oscuro",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { showProfileDialog = true },
-                        modifier = Modifier.testTag("open_profile_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = "Perfil Estudiantil",
-                            tint = SynapseCyan,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                }
-            )
+                )
+            }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = SynapseSurface,
-                windowInsets = WindowInsets.navigationBars
-            ) {
-                NavigationBarItem(
-                    selected = currentTab == SynapseTab.RADAR,
-                    onClick = { currentTab = SynapseTab.RADAR },
-                    icon = {
-                        Icon(Icons.Default.Map, contentDescription = SynapseTab.RADAR.label)
-                    },
-                    label = { Text(SynapseTab.RADAR.label) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = androidx.compose.ui.graphics.Color.White,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        indicatorColor = SynapseCyan,
-                        unselectedIconColor = SynapseTextSecondary,
-                        unselectedTextColor = SynapseTextSecondary
-                    ),
-                    modifier = Modifier.testTag("nav_tab_radar")
-                )
+            if (activeThread == null) {
+                NavigationBar(
+                    containerColor = SynapseSurface,
+                    windowInsets = WindowInsets.navigationBars
+                ) {
+                    NavigationBarItem(
+                        selected = currentTab == SynapseTab.RADAR,
+                        onClick = { currentTab = SynapseTab.RADAR },
+                        icon = {
+                            Icon(Icons.Default.Map, contentDescription = SynapseTab.RADAR.label)
+                        },
+                        label = { Text(SynapseTab.RADAR.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = androidx.compose.ui.graphics.Color.White,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = SynapseCyan,
+                            unselectedIconColor = SynapseTextSecondary,
+                            unselectedTextColor = SynapseTextSecondary
+                        ),
+                        modifier = Modifier.testTag("nav_tab_radar")
+                    )
 
-                NavigationBarItem(
-                    selected = currentTab == SynapseTab.TABLES,
-                    onClick = { currentTab = SynapseTab.TABLES },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (activeTablesCount > 0) {
-                                    Badge(
-                                        containerColor = SynapseCyan,
-                                        contentColor = androidx.compose.ui.graphics.Color.White
-                                    ) {
-                                        Text("$activeTablesCount")
+                    NavigationBarItem(
+                        selected = currentTab == SynapseTab.TABLES,
+                        onClick = { currentTab = SynapseTab.TABLES },
+                        icon = {
+                            BadgedBox(
+                                badge = {
+                                    if (activeTablesCount > 0) {
+                                        Badge(
+                                            containerColor = SynapseCyan,
+                                            contentColor = androidx.compose.ui.graphics.Color.White
+                                        ) {
+                                            Text("$activeTablesCount")
+                                        }
                                     }
                                 }
+                            ) {
+                                Icon(Icons.Default.Groups, contentDescription = SynapseTab.TABLES.label)
                             }
-                        ) {
-                            Icon(Icons.Default.Groups, contentDescription = SynapseTab.TABLES.label)
-                        }
-                    },
-                    label = { Text(SynapseTab.TABLES.label) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = androidx.compose.ui.graphics.Color.White,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        indicatorColor = SynapseCyan,
-                        unselectedIconColor = SynapseTextSecondary,
-                        unselectedTextColor = SynapseTextSecondary
-                    ),
-                    modifier = Modifier.testTag("nav_tab_tables")
-                )
+                        },
+                        label = { Text(SynapseTab.TABLES.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = androidx.compose.ui.graphics.Color.White,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = SynapseCyan,
+                            unselectedIconColor = SynapseTextSecondary,
+                            unselectedTextColor = SynapseTextSecondary
+                        ),
+                        modifier = Modifier.testTag("nav_tab_tables")
+                    )
 
-                NavigationBarItem(
-                    selected = currentTab == SynapseTab.SOS,
-                    onClick = { currentTab = SynapseTab.SOS },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (urgentSosCount > 0) {
-                                    Badge(
-                                        containerColor = SynapseCoralSos,
-                                        contentColor = androidx.compose.ui.graphics.Color.White
-                                    ) {
-                                        Text("$urgentSosCount")
+                    NavigationBarItem(
+                        selected = currentTab == SynapseTab.SOS,
+                        onClick = { currentTab = SynapseTab.SOS },
+                        icon = {
+                            BadgedBox(
+                                badge = {
+                                    if (urgentSosCount > 0) {
+                                        Badge(
+                                            containerColor = SynapseCoralSos,
+                                            contentColor = androidx.compose.ui.graphics.Color.White
+                                        ) {
+                                            Text("$urgentSosCount")
+                                        }
                                     }
                                 }
+                            ) {
+                                Icon(Icons.Default.Bolt, contentDescription = SynapseTab.SOS.label)
                             }
-                        ) {
-                            Icon(Icons.Default.Bolt, contentDescription = SynapseTab.SOS.label)
-                        }
-                    },
-                    label = { Text(SynapseTab.SOS.label) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = androidx.compose.ui.graphics.Color.White,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        indicatorColor = SynapseCoralSos,
-                        unselectedIconColor = SynapseTextSecondary,
-                        unselectedTextColor = SynapseTextSecondary
-                    ),
-                    modifier = Modifier.testTag("nav_tab_sos")
-                )
+                        },
+                        label = { Text(SynapseTab.SOS.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = androidx.compose.ui.graphics.Color.White,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = SynapseCoralSos,
+                            unselectedIconColor = SynapseTextSecondary,
+                            unselectedTextColor = SynapseTextSecondary
+                        ),
+                        modifier = Modifier.testTag("nav_tab_sos")
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -456,137 +462,177 @@ fun MainSynapseScaffold(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            AnimatedVisibility(visible = bannerMessage != null) {
-                bannerMessage?.let { msg ->
-                    Surface(
-                        color = SynapseElevatedSurface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, SynapseCyan.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+            val currentThread = activeThread
+            if (currentThread != null) {
+                val threadMessages = remember(allMessages, currentThread.parentId) {
+                    allMessages.filter { it.parentId == currentThread.parentId }
+                }
+                val latestSosAlert = remember(sosAlerts, currentThread.parentId) {
+                    sosAlerts.firstOrNull { it.id == currentThread.parentId }
+                }
+                CollaborationThreadScreen(
+                    title = currentThread.title,
+                    subtitle = currentThread.subtitle,
+                    spotReference = currentThread.spotReference,
+                    parentType = currentThread.parentType,
+                    detailDescription = latestSosAlert?.questionDetail
+                        ?: currentThread.detailDescription,
+                    parentNoteImageBase64 = latestSosAlert?.noteImageBase64
+                        ?.takeIf { it.isNotBlank() }
+                        ?: currentThread.parentNoteImageBase64,
+                    currentUserName = profile?.displayName?.ifBlank { "Estudiante FESC" }
+                        ?: "Estudiante FESC",
+                    messages = threadMessages,
+                    onDismiss = { activeThread = null },
+                    onSendMessage = { content, isGoingInPerson, noteImageBase64 ->
+                        viewModel.sendThreadMessage(
+                            parentId = currentThread.parentId,
+                            parentType = currentThread.parentType,
+                            content = content,
+                            isGoingInPerson = isGoingInPerson,
+                            noteImageBase64 = noteImageBase64
+                        )
+                    }
+                )
+            } else {
+                AnimatedVisibility(visible = bannerMessage != null) {
+                    bannerMessage?.let { msg ->
+                        Surface(
+                            color = SynapseElevatedSurface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, SynapseCyan.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
-                            Text(
-                                text = msg,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { viewModel.clearBannerMessage() },
-                                modifier = Modifier.size(28.dp)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Cerrar aviso",
-                                    tint = SynapseTextSecondary,
-                                    modifier = Modifier.size(16.dp)
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                IconButton(
+                                    onClick = { viewModel.clearBannerMessage() },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Cerrar aviso",
+                                        tint = SynapseTextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (tablesState is UiState.Loading && sosState is UiState.Loading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = SynapseCyan)
-                        Spacer(modifier = Modifier.padding(8.dp))
-                        Text(
-                            text = "Conectando con el radar sináptico del campus FESC...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SynapseTextSecondary
-                        )
+                if (tablesState is UiState.Loading && sosState is UiState.Loading) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = SynapseCyan)
+                            Spacer(modifier = Modifier.padding(8.dp))
+                            Text(
+                                text = "Conectando con el radar sináptico del campus FESC...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SynapseTextSecondary
+                            )
+                        }
                     }
-                }
-            } else {
-                when (currentTab) {
-                    SynapseTab.RADAR -> {
-                        CampusRadarScreen(
-                            profile = profile,
-                            studyTables = studyTables,
-                            sosAlerts = sosAlerts,
-                            selectedZone = selectedZone,
-                            selectedSubject = selectedSubject,
-                            onSelectZone = viewModel::selectZoneFilter,
-                            onSelectSubject = viewModel::selectSubjectFilter,
-                            onCheckInZone = { zone -> viewModel.checkInToZone(zone) },
-                            onOpenCreateTable = { zone -> createTableZoneModal = zone },
-                            onOpenLaunchSos = { zone -> launchSosZoneModal = zone },
-                            onToggleJoinTable = viewModel::toggleJoinTable,
-                            onOpenTableThread = { table ->
-                                activeThread = ActiveThreadContext(
-                                    parentId = table.id,
-                                    parentType = "TABLE",
-                                    title = table.subject,
-                                    subtitle = table.topic,
-                                    spotReference = table.spotReference
-                                )
-                            },
-                            onOfferSosHelp = { alert -> viewModel.respondInPersonToSos(alert) },
-                            onOpenSosThread = { alert ->
-                                activeThread = ActiveThreadContext(
-                                    parentId = alert.id,
-                                    parentType = "SOS",
-                                    title = alert.questionTitle,
-                                    subtitle = alert.subject,
-                                    spotReference = alert.spotReference
-                                )
-                            },
-                            onToggleResolveSos = viewModel::toggleResolveSos,
-                            onOpenProfileModal = { showProfileDialog = true },
-                            onSeedDemo = viewModel::seedDefaultCampusScenario
-                        )
-                    }
+                } else {
+                    when (currentTab) {
+                        SynapseTab.RADAR -> {
+                            CampusRadarScreen(
+                                profile = profile,
+                                studyTables = studyTables,
+                                sosAlerts = sosAlerts,
+                                selectedZone = selectedZone,
+                                selectedSubject = selectedSubject,
+                                onSelectZone = viewModel::selectZoneFilter,
+                                onSelectSubject = viewModel::selectSubjectFilter,
+                                onCheckInZone = { zone -> viewModel.checkInToZone(zone) },
+                                onOpenCreateTable = { zone -> createTableZoneModal = zone },
+                                onOpenLaunchSos = { zone -> launchSosZoneModal = zone },
+                                onToggleJoinTable = viewModel::toggleJoinTable,
+                                onOpenTableThread = { table ->
+                                    activeThread = ActiveThreadContext(
+                                        parentId = table.id,
+                                        parentType = "TABLE",
+                                        title = table.subject,
+                                        subtitle = table.studyVibe,
+                                        spotReference = table.spotReference,
+                                        detailDescription = table.topic
+                                    )
+                                },
+                                onOfferSosHelp = { alert -> viewModel.respondInPersonToSos(alert) },
+                                onOpenSosThread = { alert ->
+                                    activeThread = ActiveThreadContext(
+                                        parentId = alert.id,
+                                        parentType = "SOS",
+                                        title = alert.questionTitle,
+                                        subtitle = alert.subject,
+                                        spotReference = alert.spotReference,
+                                        detailDescription = alert.questionDetail,
+                                        parentNoteImageBase64 = alert.noteImageBase64
+                                    )
+                                },
+                                onToggleResolveSos = viewModel::toggleResolveSos,
+                                onOpenProfileModal = { showProfileDialog = true },
+                                onSeedDemo = viewModel::seedDefaultCampusScenario
+                            )
+                        }
 
-                    SynapseTab.TABLES -> {
-                        StudyTablesScreen(
-                            studyTables = studyTables,
-                            selectedZone = selectedZone,
-                            searchQuery = searchQuery,
-                            onSearchQueryChange = viewModel::updateSearchQuery,
-                            onSelectZone = viewModel::selectZoneFilter,
-                            onOpenCreateTable = { createTableZoneModal = selectedZone ?: userDefaultZone },
-                            onToggleJoinTable = viewModel::toggleJoinTable,
-                            onOpenTableThread = { table ->
-                                activeThread = ActiveThreadContext(
-                                    parentId = table.id,
-                                    parentType = "TABLE",
-                                    title = table.subject,
-                                    subtitle = table.topic,
-                                    spotReference = table.spotReference
-                                )
-                            },
-                            onSeedDemo = viewModel::seedDefaultCampusScenario
-                        )
-                    }
+                        SynapseTab.TABLES -> {
+                            StudyTablesScreen(
+                                studyTables = studyTables,
+                                selectedZone = selectedZone,
+                                searchQuery = searchQuery,
+                                onSearchQueryChange = viewModel::updateSearchQuery,
+                                onSelectZone = viewModel::selectZoneFilter,
+                                onOpenCreateTable = { createTableZoneModal = selectedZone ?: userDefaultZone },
+                                onToggleJoinTable = viewModel::toggleJoinTable,
+                                onOpenTableThread = { table ->
+                                    activeThread = ActiveThreadContext(
+                                        parentId = table.id,
+                                        parentType = "TABLE",
+                                        title = table.subject,
+                                        subtitle = table.studyVibe,
+                                        spotReference = table.spotReference,
+                                        detailDescription = table.topic
+                                    )
+                                },
+                                onSeedDemo = viewModel::seedDefaultCampusScenario
+                            )
+                        }
 
-                    SynapseTab.SOS -> {
-                        SosRadarScreen(
-                            sosAlerts = sosAlerts,
-                            onOpenLaunchSos = { launchSosZoneModal = selectedZone ?: userDefaultZone },
-                            onOfferHelp = { alert -> viewModel.respondInPersonToSos(alert) },
-                            onOpenSosThread = { alert ->
-                                activeThread = ActiveThreadContext(
-                                    parentId = alert.id,
-                                    parentType = "SOS",
-                                    title = alert.questionTitle,
-                                    subtitle = alert.subject,
-                                    spotReference = alert.spotReference
-                                )
-                            },
-                            onToggleResolve = viewModel::toggleResolveSos,
-                            onSeedDemo = viewModel::seedDefaultCampusScenario
-                        )
+                        SynapseTab.SOS -> {
+                            SosRadarScreen(
+                                sosAlerts = sosAlerts,
+                                onOpenLaunchSos = { launchSosZoneModal = selectedZone ?: userDefaultZone },
+                                onOfferHelp = { alert -> viewModel.respondInPersonToSos(alert) },
+                                onOpenSosThread = { alert ->
+                                    activeThread = ActiveThreadContext(
+                                        parentId = alert.id,
+                                        parentType = "SOS",
+                                        title = alert.questionTitle,
+                                        subtitle = alert.subject,
+                                        spotReference = alert.spotReference,
+                                        detailDescription = alert.questionDetail,
+                                        parentNoteImageBase64 = alert.noteImageBase64
+                                    )
+                                },
+                                onToggleResolve = viewModel::toggleResolveSos,
+                                onSeedDemo = viewModel::seedDefaultCampusScenario
+                            )
+                        }
                     }
                 }
             }
@@ -614,36 +660,15 @@ fun MainSynapseScaffold(
         LaunchSosAlertDialog(
             initialZone = initialZone,
             onDismiss = { launchSosZoneModal = null },
-            onLaunchSos = { subject, title, detail, urgency, zone, spot ->
+            onLaunchSos = { subject, title, detail, urgency, zone, spot, noteImageBase64 ->
                 viewModel.launchSosAlert(
                     subject = subject,
                     questionTitle = title,
                     questionDetail = detail,
                     examUrgency = urgency,
                     campusZone = zone,
-                    spotReference = spot
-                )
-            }
-        )
-    }
-
-    activeThread?.let { thread ->
-        val threadMessages = remember(allMessages, thread.parentId) {
-            allMessages.filter { it.parentId == thread.parentId }
-        }
-        CollaborationThreadDialog(
-            title = thread.title,
-            subtitle = thread.subtitle,
-            spotReference = thread.spotReference,
-            parentType = thread.parentType,
-            messages = threadMessages,
-            onDismiss = { activeThread = null },
-            onSendMessage = { content, isGoingInPerson ->
-                viewModel.sendThreadMessage(
-                    parentId = thread.parentId,
-                    parentType = thread.parentType,
-                    content = content,
-                    isGoingInPerson = isGoingInPerson
+                    spotReference = spot,
+                    noteImageBase64 = noteImageBase64
                 )
             }
         )

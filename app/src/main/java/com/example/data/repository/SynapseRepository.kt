@@ -8,6 +8,7 @@ import com.example.data.model.SosAlert
 import com.example.data.model.StudentProfile
 import com.example.data.model.StudentStatusMode
 import com.example.data.model.StudyTable
+import com.example.ui.components.generateSampleNoteImageBase64
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -397,12 +398,14 @@ class SynapseRepository(
         campusZone: String,
         spotReference: String,
         authorName: String,
-        authorProgram: String
+        authorProgram: String,
+        noteImageBase64: String = ""
     ): Result<String> = runCatching {
         val uid = requireUserId()
         val docId = "sos_${UUID.randomUUID().toString().replace("-", "").take(20)}"
         val cleanAuthor = authorName.trim().ifBlank { "Estudiante FESC" }.take(80)
         val cleanProgram = authorProgram.trim().ifBlank { "Ingeniería de Software" }.take(80)
+        val cleanNoteImage = noteImageBase64.trim().take(500_000)
 
         val firestore = db
         if (useLocalStore || firestore == null) {
@@ -422,6 +425,7 @@ class SynapseRepository(
                 helperNames = emptyList(),
                 isCurrentUserHelping = false,
                 responsesCount = 0L,
+                noteImageBase64 = cleanNoteImage,
                 createdAt = now,
                 updatedAt = now
             )
@@ -430,23 +434,26 @@ class SynapseRepository(
         }
 
         val docRef = firestore.collection("sos_alerts").document(docId)
-        val payload = mapOf(
-            "userId" to uid,
-            "subject" to subject.trim().take(100),
-            "questionTitle" to questionTitle.trim().take(140),
-            "questionDetail" to questionDetail.trim().take(500),
-            "examUrgency" to examUrgency.trim().take(60),
-            "campusZone" to campusZone.trim().take(50),
-            "spotReference" to spotReference.trim().take(120),
-            "authorName" to cleanAuthor,
-            "authorProgram" to cleanProgram,
-            "isResolved" to false,
-            "helperNames" to emptyList<String>(),
-            "isCurrentUserHelping" to false,
-            "responsesCount" to 0,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
+        val payload = buildMap<String, Any> {
+            put("userId", uid)
+            put("subject", subject.trim().take(100))
+            put("questionTitle", questionTitle.trim().take(140))
+            put("questionDetail", questionDetail.trim().take(500))
+            put("examUrgency", examUrgency.trim().take(60))
+            put("campusZone", campusZone.trim().take(50))
+            put("spotReference", spotReference.trim().take(120))
+            put("authorName", cleanAuthor)
+            put("authorProgram", cleanProgram)
+            put("isResolved", false)
+            put("helperNames", emptyList<String>())
+            put("isCurrentUserHelping", false)
+            put("responsesCount", 0)
+            if (cleanNoteImage.isNotEmpty()) {
+                put("noteImageBase64", cleanNoteImage)
+            }
+            put("createdAt", FieldValue.serverTimestamp())
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
         try {
             docRef.set(payload).await()
             docId
@@ -562,14 +569,18 @@ class SynapseRepository(
         senderName: String,
         senderRole: String,
         content: String,
-        isGoingInPerson: Boolean = false
+        isGoingInPerson: Boolean = false,
+        noteImageBase64: String = ""
     ): Result<String> = runCatching {
         val uid = requireUserId()
         val msgId = "msg_${UUID.randomUUID().toString().replace("-", "").take(20)}"
         val cleanType = if (parentType == "SOS") "SOS" else "TABLE"
         val cleanSender = senderName.trim().ifBlank { "Estudiante FESC" }.take(80)
         val cleanRole = senderRole.trim().ifBlank { "Par Académico" }.take(60)
-        val cleanContent = content.trim().take(500)
+        val cleanNoteImage = noteImageBase64.trim().take(500_000)
+        val cleanContent = content.trim().ifBlank {
+            if (cleanNoteImage.isNotEmpty()) "Adjuntó una foto de apuntes para la explicación." else "Mensaje de apoyo"
+        }.take(500)
 
         val firestore = db
         if (useLocalStore || firestore == null) {
@@ -583,25 +594,39 @@ class SynapseRepository(
                 senderRole = cleanRole,
                 content = cleanContent,
                 isGoingInPerson = isGoingInPerson,
+                noteImageBase64 = cleanNoteImage,
                 createdAt = now,
                 updatedAt = now
             )
             localMessagesFlow.value = localMessagesFlow.value + newMessage
+            if (cleanType == "SOS") {
+                val totalForSos = localMessagesFlow.value.count { it.parentId == parentId }
+                localSosFlow.value = localSosFlow.value.map { existing ->
+                    if (existing.id == parentId) {
+                        existing.copy(responsesCount = totalForSos.toLong(), updatedAt = now)
+                    } else {
+                        existing
+                    }
+                }
+            }
             return@runCatching msgId
         }
 
         val docRef = firestore.collection("collaboration_messages").document(msgId)
-        val payload = mapOf(
-            "userId" to uid,
-            "parentId" to parentId.trim().take(128),
-            "parentType" to cleanType,
-            "senderName" to cleanSender,
-            "senderRole" to cleanRole,
-            "content" to cleanContent,
-            "isGoingInPerson" to isGoingInPerson,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
+        val payload = buildMap<String, Any> {
+            put("userId", uid)
+            put("parentId", parentId.trim().take(128))
+            put("parentType", cleanType)
+            put("senderName", cleanSender)
+            put("senderRole", cleanRole)
+            put("content", cleanContent)
+            put("isGoingInPerson", isGoingInPerson)
+            if (cleanNoteImage.isNotEmpty()) {
+                put("noteImageBase64", cleanNoteImage)
+            }
+            put("createdAt", FieldValue.serverTimestamp())
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
         try {
             docRef.set(payload).await()
             msgId
@@ -777,6 +802,31 @@ class SynapseRepository(
             )
         )
 
+        val sampleStudentNoteBase64 = generateSampleNoteImageBase64(
+            headerTitle = "Apunte SOS • Ejercicio 7 (Cilindro en Cono)",
+            lines = listOf(
+                "Datos del ejercicio 7 (Cálculo FESC):",
+                "Cono circular recto de radio R y altura H",
+                "Volumen del cilindro inscrito:",
+                "V = π · r² · h   (¿Cómo relaciono h con r?)",
+                "Intenté Pitágoras: R² + H² = L² pero me",
+                "quedan dos variables al derivar dV/dr = 0"
+            ),
+            isMentorSolution = false
+        )
+        val sampleMentorNoteBase64 = generateSampleNoteImageBase64(
+            headerTitle = "Solución Paso a Paso • Camila Vargas",
+            lines = listOf(
+                "1) Por triángulos semejantes en el corte:",
+                "   (H - h) / r = H / R  =>  h = H · (1 - r/R)",
+                "2) Reemplaza h en la ecuación de volumen:",
+                "   V(r) = π · H · (r² - r³ / R)",
+                "3) Deriva e iguala a 0:",
+                "   V'(r) = π · H · (2r - 3r²/R) = 0 => r = 2R/3"
+            ),
+            isMentorSolution = true
+        )
+
         val firestore = db
         if (useLocalStore || firestore == null) {
             val now = Timestamp.now()
@@ -800,7 +850,7 @@ class SynapseRepository(
                     updatedAt = now
                 )
             }
-            localSosFlow.value = sampleSos.map { s ->
+            localSosFlow.value = sampleSos.mapIndexed { index, s ->
                 SosAlert(
                     id = "${uid}_${s.id}",
                     userId = uid,
@@ -816,6 +866,7 @@ class SynapseRepository(
                     helperNames = s.helperNames,
                     isCurrentUserHelping = false,
                     responsesCount = s.responsesCount.toLong(),
+                    noteImageBase64 = if (index == 0) sampleStudentNoteBase64 else "",
                     createdAt = now,
                     updatedAt = now
                 )
@@ -828,8 +879,9 @@ class SynapseRepository(
                     parentType = "SOS",
                     senderName = "Camila Vargas",
                     senderRole = "Mentora • Ing. Software",
-                    content = "¡Usa semejanza de triángulos! H_cono / R_cono = (H_cono - h_cilindro) / r_cilindro. De ahí despejas h en función de r. Estamos a dos mesas de ti si quieres verlo en papel.",
+                    content = "¡Usa semejanza de triángulos! H_cono / R_cono = (H_cono - h_cilindro) / r_cilindro. Te adjunto la foto de mi cuaderno con el despeje completo hasta llegar a r = 2R/3.",
                     isGoingInPerson = true,
+                    noteImageBase64 = sampleMentorNoteBase64,
                     createdAt = now,
                     updatedAt = now
                 )
@@ -859,42 +911,47 @@ class SynapseRepository(
             docRef.set(payload).await()
         }
 
-        for (s in sampleSos) {
+        for ((index, s) in sampleSos.withIndex()) {
             val docId = "${uid}_${s.id}"
             val docRef = firestore.collection("sos_alerts").document(docId)
-            val payload = mapOf(
-                "userId" to uid,
-                "subject" to s.subject,
-                "questionTitle" to s.questionTitle,
-                "questionDetail" to s.questionDetail,
-                "examUrgency" to s.examUrgency,
-                "campusZone" to s.campusZone,
-                "spotReference" to s.spotReference,
-                "authorName" to s.authorName,
-                "authorProgram" to s.authorProgram,
-                "isResolved" to false,
-                "helperNames" to s.helperNames,
-                "isCurrentUserHelping" to false,
-                "responsesCount" to s.responsesCount,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
+            val payload = buildMap<String, Any> {
+                put("userId", uid)
+                put("subject", s.subject)
+                put("questionTitle", s.questionTitle)
+                put("questionDetail", s.questionDetail)
+                put("examUrgency", s.examUrgency)
+                put("campusZone", s.campusZone)
+                put("spotReference", s.spotReference)
+                put("authorName", s.authorName)
+                put("authorProgram", s.authorProgram)
+                put("isResolved", false)
+                put("helperNames", s.helperNames)
+                put("isCurrentUserHelping", false)
+                put("responsesCount", s.responsesCount)
+                if (index == 0 && sampleStudentNoteBase64.isNotEmpty()) {
+                    put("noteImageBase64", sampleStudentNoteBase64)
+                }
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
             docRef.set(payload).await()
         }
 
         val initialMsgRef = firestore.collection("collaboration_messages").document("${uid}_msg_init_1")
-        initialMsgRef.set(
-            mapOf(
-                "userId" to uid,
-                "parentId" to "${uid}_sos_fesc_calc_1",
-                "parentType" to "SOS",
-                "senderName" to "Camila Vargas",
-                "senderRole" to "Mentora • Ing. Software",
-                "content" to "¡Usa semejanza de triángulos! H_cono / R_cono = (H_cono - h_cilindro) / r_cilindro. De ahí despejas h en función de r. Estamos a dos mesas de ti si quieres verlo en papel.",
-                "isGoingInPerson" to true,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        ).await()
+        val initMsgPayload = buildMap<String, Any> {
+            put("userId", uid)
+            put("parentId", "${uid}_sos_fesc_calc_1")
+            put("parentType", "SOS")
+            put("senderName", "Camila Vargas")
+            put("senderRole", "Mentora • Ing. Software")
+            put("content", "¡Usa semejanza de triángulos! H_cono / R_cono = (H_cono - h_cilindro) / r_cilindro. Te adjunto la foto de mi cuaderno con el despeje completo hasta llegar a r = 2R/3.")
+            put("isGoingInPerson", true)
+            if (sampleMentorNoteBase64.isNotEmpty()) {
+                put("noteImageBase64", sampleMentorNoteBase64)
+            }
+            put("createdAt", FieldValue.serverTimestamp())
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+        initialMsgRef.set(initMsgPayload).await()
     }
 }

@@ -64,7 +64,8 @@ service cloud.firestore {
              data.helperNames is list && data.helperNames.size() <= 10 &&
              (data.helperNames.size() == 0 || data.helperNames[0] is string) &&
              data.isCurrentUserHelping is bool &&
-             data.responsesCount is int && data.responsesCount >= 0 && data.responsesCount <= 1000;
+             data.responsesCount is int && data.responsesCount >= 0 && data.responsesCount <= 1000 &&
+             (!('noteImageBase64' in data) || (data.noteImageBase64 is string && data.noteImageBase64.size() <= 500000));
     }
 
     function isValidCollaborationMessage(data) {
@@ -74,7 +75,8 @@ service cloud.firestore {
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
              data.senderRole is string && data.senderRole.size() >= 1 && data.senderRole.size() <= 60 &&
              data.content is string && data.content.size() >= 1 && data.content.size() <= 500 &&
-             data.isGoingInPerson is bool;
+             data.isGoingInPerson is bool &&
+             (!('noteImageBase64' in data) || (data.noteImageBase64 is string && data.noteImageBase64.size() <= 500000));
     }
 
     match /users/{userId} {
@@ -167,7 +169,8 @@ service cloud.firestore {
                          'userId', 'subject', 'questionTitle', 'questionDetail',
                          'examUrgency', 'campusZone', 'spotReference', 'authorName',
                          'authorProgram', 'isResolved', 'helperNames',
-                         'isCurrentUserHelping', 'responsesCount', 'createdAt', 'updatedAt'
+                         'isCurrentUserHelping', 'responsesCount', 'noteImageBase64',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
@@ -183,7 +186,8 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'questionTitle', 'questionDetail', 'examUrgency',
                          'campusZone', 'spotReference', 'isResolved',
-                         'helperNames', 'isCurrentUserHelping', 'responsesCount', 'updatedAt'
+                         'helperNames', 'isCurrentUserHelping', 'responsesCount',
+                         'noteImageBase64', 'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(alertId) && existing().userId == request.auth.uid;
@@ -202,7 +206,7 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'userId', 'parentId', 'parentType', 'senderName',
-                         'senderRole', 'content', 'isGoingInPerson',
+                         'senderRole', 'content', 'isGoingInPerson', 'noteImageBase64',
                          'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
@@ -217,7 +221,7 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'content', 'isGoingInPerson', 'updatedAt'
+                         'content', 'isGoingInPerson', 'noteImageBase64', 'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(messageId) && existing().userId == request.auth.uid;

@@ -204,6 +204,10 @@
           "type": "integer",
           "description": "Number of explanations or replies posted."
         },
+        "noteImageBase64": {
+          "type": "string",
+          "description": "Optional Base64-encoded compressed JPEG image of student handwritten/digital notes."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -266,6 +270,10 @@
         "isGoingInPerson": {
           "type": "boolean",
           "description": "Whether this message indicates the peer is walking over in person."
+        },
+        "noteImageBase64": {
+          "type": "string",
+          "description": "Optional Base64-encoded compressed JPEG image of peer explanation notes."
         },
         "createdAt": {
           "type": "string",

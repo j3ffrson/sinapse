@@ -246,7 +246,8 @@ class SynapseViewModel(
         questionDetail: String,
         examUrgency: String,
         campusZone: CampusZone,
-        spotReference: String
+        spotReference: String,
+        noteImageBase64: String = ""
     ) {
         val profile = currentProfileOrDefault()
         viewModelScope.launch {
@@ -259,7 +260,8 @@ class SynapseViewModel(
                 campusZone = campusZone.id,
                 spotReference = spotReference,
                 authorName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Estudiante FESC" } },
-                authorProgram = "${profile.program} • ${profile.semester}° Sem"
+                authorProgram = "${profile.program} • ${profile.semester}° Sem",
+                noteImageBase64 = noteImageBase64
             )
             _isBusy.value = false
             result.onSuccess {
@@ -313,9 +315,10 @@ class SynapseViewModel(
         parentId: String,
         parentType: String,
         content: String,
-        isGoingInPerson: Boolean = false
+        isGoingInPerson: Boolean = false,
+        noteImageBase64: String = ""
     ) {
-        if (content.isBlank()) return
+        if (content.isBlank() && noteImageBase64.isBlank()) return
         val profile = currentProfileOrDefault()
         val senderName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Estudiante FESC" } }
         viewModelScope.launch {
@@ -325,7 +328,8 @@ class SynapseViewModel(
                 senderName = senderName,
                 senderRole = "${profile.program} • ${profile.semester}° Sem",
                 content = content,
-                isGoingInPerson = isGoingInPerson
+                isGoingInPerson = isGoingInPerson,
+                noteImageBase64 = noteImageBase64
             ).onFailure {
                 _bannerMessage.value = it.localizedMessage ?: "Error al enviar el mensaje"
             }

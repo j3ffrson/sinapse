@@ -175,6 +175,7 @@ data class SosAlert(
     val helperNames: List<String> = emptyList(),
     val isCurrentUserHelping: Boolean = false,
     val responsesCount: Long = 0L,
+    val noteImageBase64: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -189,6 +190,7 @@ data class CollaborationMessage(
     val senderRole: String = "",
     val content: String = "",
     val isGoingInPerson: Boolean = false,
+    val noteImageBase64: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

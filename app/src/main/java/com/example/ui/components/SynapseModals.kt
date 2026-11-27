@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,8 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,14 +30,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
@@ -64,8 +75,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -82,6 +95,7 @@ import com.example.ui.theme.SynapseCyan
 import com.example.ui.theme.SynapseElevatedSurface
 import com.example.ui.theme.SynapseEmerald
 import com.example.ui.theme.SynapseObsidian
+import com.example.ui.theme.SynapseSurface
 import com.example.ui.theme.SynapseTextSecondary
 import com.example.ui.theme.SynapseViolet
 import com.example.ui.theme.SynapseVioletLight
@@ -319,18 +333,32 @@ fun LaunchSosAlertDialog(
         questionDetail: String,
         examUrgency: String,
         campusZone: CampusZone,
-        spotReference: String
+        spotReference: String,
+        noteImageBase64: String
     ) -> Unit
 ) {
     BackHandler { onDismiss() }
 
+    val context = LocalContext.current
     var subject by remember { mutableStateOf(FESC_COMMON_SUBJECTS.first()) }
     var questionTitle by remember { mutableStateOf("") }
     var questionDetail by remember { mutableStateOf("") }
     var examUrgency by remember { mutableStateOf("Parcial en 1 hora") }
     var selectedZone by remember { mutableStateOf(initialZone) }
     var spotReference by remember { mutableStateOf("Biblioteca Piso 2 • Mesa 6") }
+    var noteImageBase64 by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val encoded = encodeUriToCompressedBase64(context, uri)
+            if (!encoded.isNullOrBlank()) {
+                noteImageBase64 = encoded
+            }
+        }
+    }
 
     val urgencyOptions = listOf("Parcial en 1 hora", "Parcial en 2 horas", "Parcial hoy 6:00 PM", "Parcial mañana")
 
@@ -411,6 +439,93 @@ fun LaunchSosAlertDialog(
                         .testTag("sos_detail_input"),
                     minLines = 3
                 )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Foto de tus apuntes o ejercicio (Opcional):",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SynapseCyan
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SynapseCyan),
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .height(42.dp)
+                            .testTag("sos_pick_note_photo_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddPhotoAlternate,
+                            contentDescription = null,
+                            tint = SynapseCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Subir Apuntes",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SynapseCyan,
+                            maxLines = 1
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            noteImageBase64 = generateSampleNoteImageBase64(
+                                headerTitle = "Apunte SOS • $subject",
+                                lines = listOf(
+                                    "Tema: ${questionTitle.ifBlank { "Desarrollo del taller de parcial" }}",
+                                    "1) Planteamiento inicial en el cuaderno:",
+                                    "   f(x) = ∫ (2x · cos(x)) dx  [Por partes]",
+                                    "2) u = 2x  => du = 2 dx | dv = cos(x)dx",
+                                    "3) Duda en el signo del segundo término:",
+                                    "   ¿Queda 2x·sen(x) + 2·cos(x) + C?"
+                                ),
+                                isMentorSolution = false
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SynapseBorder),
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .height(42.dp)
+                            .testTag("sos_sample_note_photo_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Apunte Demo",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                if (noteImageBase64.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    NoteImageAttachmentCard(
+                        noteImageBase64 = noteImageBase64,
+                        caption = "Vista previa de tus apuntes adjuntos",
+                        onRemove = { noteImageBase64 = "" }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text("Nivel de urgencia del parcial:", style = MaterialTheme.typography.labelMedium, color = SynapseCoralSos)
@@ -495,7 +610,8 @@ fun LaunchSosAlertDialog(
                                     questionDetail,
                                     examUrgency,
                                     selectedZone,
-                                    spotReference
+                                    spotReference,
+                                    noteImageBase64
                                 )
                                 onDismiss()
                             }
@@ -521,156 +637,336 @@ fun LaunchSosAlertDialog(
 }
 
 @Composable
-fun CollaborationThreadDialog(
+fun CollaborationThreadScreen(
     title: String,
     subtitle: String,
     spotReference: String,
     parentType: String,
+    detailDescription: String = "",
+    parentNoteImageBase64: String = "",
+    currentUserName: String = "Estudiante FESC",
     messages: List<CollaborationMessage>,
     onDismiss: () -> Unit,
-    onSendMessage: (content: String, isGoingInPerson: Boolean) -> Unit
+    onSendMessage: (content: String, isGoingInPerson: Boolean, noteImageBase64: String) -> Unit
 ) {
     BackHandler { onDismiss() }
 
+    val context = LocalContext.current
     var draftText by remember { mutableStateOf("") }
+    var draftNoteImageBase64 by remember { mutableStateOf("") }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    val helperPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val encoded = encodeUriToCompressedBase64(context, uri)
+            if (!encoded.isNullOrBlank()) {
+                draftNoteImageBase64 = encoded
+            }
+        }
+    }
+
+    val accentColor = if (parentType == "SOS") SynapseCoralSos else SynapseCyan
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SynapseObsidian)
+            .testTag("collaboration_thread_screen")
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .systemBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .testTag("collaboration_thread_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = SynapseCardSurface),
-            border = BorderStroke(1.dp, if (parentType == "SOS") SynapseCoralSos else SynapseCyan)
+        // Full-Screen Header Bar
+        Surface(
+            color = SynapseSurface,
+            border = BorderStroke(1.dp, SynapseBorder),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 22.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("close_thread_fullscreen_button")
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (parentType == "SOS") "HILO DE ASISTENCIA SOS" else "COORDINACIÓN DE MESA",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (parentType == "SOS") SynapseCoralSos else SynapseCyan
-                        )
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "$subtitle • $spotReference",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SynapseTextSecondary
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Cerrar chat")
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Volver",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 10.dp),
-                    color = SynapseBorder
-                )
+                Spacer(modifier = Modifier.width(4.dp))
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 180.dp, max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (messages.isEmpty()) {
-                        item {
-                            Surface(
-                                color = SynapseElevatedSurface,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "Aún no hay mensajes en este hilo. Escribe una explicación rápida o avisa que vas en camino a la mesa.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SynapseTextSecondary,
-                                    modifier = Modifier.padding(14.dp)
-                                )
-                            }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = accentColor.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = if (parentType == "SOS") "CHAT DE ASISTENCIA SOS" else "CHAT DE MESA DE ESTUDIO",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
                         }
-                    } else {
-                        items(messages, key = { it.id }) { msg ->
-                            Surface(
-                                color = if (msg.isGoingInPerson) {
-                                    SynapseEmerald.copy(alpha = 0.14f)
-                                } else {
-                                    SynapseElevatedSurface
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (msg.isGoingInPerson) SynapseEmerald.copy(alpha = 0.5f) else SynapseBorder
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = msg.senderName,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (msg.isGoingInPerson) SynapseEmerald else SynapseCyan,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = msg.senderRole,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SynapseTextSecondary
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SynapseTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = spotReference,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SynapseTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // Full-Screen Scrollable Chat Bubbles Area
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (detailDescription.isNotBlank() || parentNoteImageBase64.isNotBlank()) {
+                item(key = "thread_context_header") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SynapseElevatedSurface,
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp)
+                    ) {
+                        Row(modifier = Modifier.padding(12.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(accentColor)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (parentType == "SOS") "📌 Duda Fijada y Apuntes del SOS" else "📌 Tema Fijado de la Mesa",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = accentColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (detailDescription.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(3.dp))
                                     Text(
-                                        text = msg.content,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        text = detailDescription,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                if (parentNoteImageBase64.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    NoteImageAttachmentCard(
+                                        noteImageBase64 = parentNoteImageBase64,
+                                        caption = "Apuntes subidos en la alerta SOS"
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(10.dp))
+            if (messages.isEmpty()) {
+                item(key = "empty_messages_placeholder") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = SynapseElevatedSurface,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, SynapseBorder),
+                            modifier = Modifier.widthIn(max = 310.dp)
+                        ) {
+                            Text(
+                                text = "Aún no hay mensajes en este chat. Envía una burbuja con tu explicación, sube foto de tus apuntes o avisa que vas en camino.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SynapseTextSecondary,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(messages, key = { it.id }) { msg ->
+                    val isMine = msg.senderName.equals(currentUserName, ignoreCase = true) ||
+                        msg.senderName.equals("Estudiante FESC", ignoreCase = true) ||
+                        msg.userId == "local_campus_session"
 
-                // Quick In-Person Assist Button
-                OutlinedButton(
-                    onClick = {
-                        onSendMessage(
-                            "¡Voy camino a $spotReference para estudiarlo juntos en persona!",
-                            true
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("quick_in_person_message_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, SynapseEmerald)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DirectionsWalk,
-                        contentDescription = null,
-                        tint = SynapseEmerald,
-                        modifier = Modifier.size(16.dp)
+                    WhatsAppStyleChatBubble(
+                        msg = msg,
+                        isMine = isMine
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Avisar: \"¡Voy camino a tu mesa en persona!\"", color = SynapseEmerald)
+                }
+            }
+        }
+
+        // Bottom Full-Screen Composer Bar
+        Surface(
+            color = SynapseSurface,
+            border = BorderStroke(1.dp, SynapseBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                if (draftNoteImageBase64.isNotBlank()) {
+                    NoteImageAttachmentCard(
+                        noteImageBase64 = draftNoteImageBase64,
+                        caption = "Foto de apuntes lista para enviar",
+                        onRemove = { draftNoteImageBase64 = "" }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                // Quick actions row: In-person assist + Upload helper notes photo
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            onSendMessage(
+                                "¡Voy camino a $spotReference para estudiarlo juntos en persona!",
+                                true,
+                                ""
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .height(42.dp)
+                            .testTag("quick_in_person_message_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SynapseEmerald),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DirectionsWalk,
+                            contentDescription = null,
+                            tint = SynapseEmerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "¡Voy en persona!",
+                            color = SynapseEmerald,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            helperPhotoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .height(42.dp)
+                            .testTag("thread_pick_note_photo_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SynapseCyan),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddPhotoAlternate,
+                            contentDescription = "Subir foto de apuntes",
+                            tint = SynapseCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Subir Apuntes",
+                            color = SynapseCyan,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            draftNoteImageBase64 = generateSampleNoteImageBase64(
+                                headerTitle = "Solución Paso a Paso • $subtitle",
+                                lines = listOf(
+                                    "1) Despejamos la variable auxiliar:",
+                                    "   h = H · (1 - r / R)",
+                                    "2) Reemplazamos en la función objetivo:",
+                                    "   V(r) = π · H · (r² - r³ / R)",
+                                    "3) Igualamos derivada a cero (dV/dr = 0):",
+                                    "   r_óptimo = (2/3)·R  |  h_óptimo = (1/3)·H"
+                                ),
+                                isMentorSolution = true
+                            )
+                        },
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SynapseElevatedSurface)
+                            .testTag("thread_sample_note_photo_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "Generar apunte de solución de ejemplo",
+                            tint = SynapseCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -682,23 +978,28 @@ fun CollaborationThreadDialog(
                     OutlinedTextField(
                         value = draftText,
                         onValueChange = { draftText = it },
-                        placeholder = { Text("Escribe una explicación o mensaje...") },
+                        placeholder = { Text("Escribe tu explicación o adjunta foto de tus apuntes...") },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("thread_message_input"),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        maxLines = 4
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            if (draftText.isNotBlank()) {
-                                onSendMessage(draftText.trim(), false)
+                            if (draftText.isNotBlank() || draftNoteImageBase64.isNotBlank()) {
+                                val finalMessage = draftText.trim().ifBlank {
+                                    "Te comparto foto de mis apuntes con el desarrollo paso a paso."
+                                }
+                                onSendMessage(finalMessage, false, draftNoteImageBase64)
                                 draftText = ""
+                                draftNoteImageBase64 = ""
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SynapseCyan,
+                            containerColor = accentColor,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
@@ -1130,4 +1431,192 @@ private fun AccessibilityLegendBadge(
         }
     }
 }
+
+@Composable
+private fun WhatsAppStyleChatBubble(
+    msg: CollaborationMessage,
+    isMine: Boolean
+) {
+    val bubbleShape = if (isMine) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    } else {
+        RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    }
+
+    val outgoingBubbleBg = if (isSynapseDarkMode) {
+        SynapseEmerald.copy(alpha = 0.24f)
+    } else {
+        SynapseEmerald.copy(alpha = 0.14f)
+    }
+    val outgoingBubbleBorder = SynapseEmerald.copy(alpha = if (isSynapseDarkMode) 0.45f else 0.35f)
+
+    val incomingBubbleBg = SynapseCardSurface
+    val incomingBubbleBorder = SynapseBorder
+
+    val senderInitials = remember(msg.senderName) {
+        msg.senderName
+            .trim()
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercase() }
+            .ifBlank { "FE" }
+    }
+
+    val formattedTime = remember(msg.createdAt) {
+        val date = msg.createdAt?.toDate()
+        if (date != null) {
+            java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(date)
+        } else {
+            "Ahora"
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top
+    ) {
+        if (!isMine) {
+            Surface(
+                color = SynapseCyan.copy(alpha = 0.16f),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, SynapseCyan.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(34.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = senderInitials,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SynapseCyan,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
+        Surface(
+            color = if (isMine) outgoingBubbleBg else incomingBubbleBg,
+            shape = bubbleShape,
+            shadowElevation = if (isMine) 0.dp else 1.dp,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isMine) outgoingBubbleBorder else incomingBubbleBorder
+            ),
+            modifier = Modifier
+                .widthIn(min = 120.dp, max = 305.dp)
+                .testTag("chat_bubble_${msg.id}")
+        ) {
+            Column(
+                modifier = Modifier.padding(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 9.dp,
+                    bottom = 7.dp
+                )
+            ) {
+                // Header: Sender name & role for incoming messages, or compact "Tú" label for outgoing
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (isMine) "Tú" else msg.senderName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isMine) SynapseEmerald else SynapseCyan,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (msg.senderRole.isNotBlank()) {
+                        Text(
+                            text = "• ${msg.senderRole}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SynapseTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Optional in-person assistance chip inside the bubble
+                if (msg.isGoingInPerson) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        color = SynapseEmerald.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, SynapseEmerald.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DirectionsWalk,
+                                contentDescription = null,
+                                tint = SynapseEmerald,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "En camino a la mesa",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SynapseEmerald,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                // Embedded Note Image inside the bubble (like WhatsApp photo message)
+                if (msg.noteImageBase64.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    NoteImageAttachmentCard(
+                        noteImageBase64 = msg.noteImageBase64,
+                        caption = "Apuntes de ${if (isMine) "tu cuaderno" else msg.senderName}"
+                    )
+                }
+
+                // Message text
+                if (msg.content.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(
+                        text = msg.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                // Bottom-right WhatsApp timestamp + read receipt double check
+                Row(
+                    modifier = Modifier.align(Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = formattedTime,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SynapseTextSecondary
+                    )
+                    if (isMine) {
+                        Icon(
+                            imageVector = Icons.Default.DoneAll,
+                            contentDescription = "Enviado",
+                            tint = SynapseEmerald,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 

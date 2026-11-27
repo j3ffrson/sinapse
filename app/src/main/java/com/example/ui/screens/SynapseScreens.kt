@@ -71,6 +71,7 @@ import com.example.data.model.StudentProfile
 import com.example.data.model.StudentStatusMode
 import com.example.data.model.StudyTable
 import com.example.ui.components.InteractiveCampusRadarCard
+import com.example.ui.components.NoteImageAttachmentCard
 import com.example.ui.theme.SynapseAmber
 import com.example.ui.theme.SynapseBorder
 import com.example.ui.theme.SynapseCardSurface
@@ -457,47 +458,60 @@ fun SosRadarScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = !showResolved,
-                                onClick = { showResolved = false },
-                                label = {
-                                    Text("Urgentes (${sosAlerts.count { !it.isResolved }})")
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SynapseCoralSos.copy(alpha = 0.25f),
-                                    selectedLabelColor = SynapseCoralSos
+                        FilterChip(
+                            selected = !showResolved,
+                            onClick = { showResolved = false },
+                            label = {
+                                Text(
+                                    text = "Urgentes (${sosAlerts.count { !it.isResolved }})",
+                                    maxLines = 1
                                 )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SynapseCoralSos.copy(alpha = 0.25f),
+                                selectedLabelColor = SynapseCoralSos
                             )
-                            FilterChip(
-                                selected = showResolved,
-                                onClick = { showResolved = true },
-                                label = {
-                                    Text("Resueltas (${sosAlerts.count { it.isResolved }})")
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SynapseEmerald.copy(alpha = 0.25f),
-                                    selectedLabelColor = SynapseEmerald
+                        )
+                        FilterChip(
+                            selected = showResolved,
+                            onClick = { showResolved = true },
+                            label = {
+                                Text(
+                                    text = "Resueltas (${sosAlerts.count { it.isResolved }})",
+                                    maxLines = 1
                                 )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SynapseEmerald.copy(alpha = 0.25f),
+                                selectedLabelColor = SynapseEmerald
                             )
-                        }
+                        )
+                    }
 
-                        Button(
-                            onClick = onOpenLaunchSos,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SynapseCoralSos,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("launch_sos_primary_button")
-                        ) {
-                            Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Lanzar SOS", fontWeight = FontWeight.Bold)
-                        }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Button(
+                        onClick = onOpenLaunchSos,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SynapseCoralSos,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("launch_sos_primary_button")
+                    ) {
+                        Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Lanzar Alerta SOS",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -990,6 +1004,14 @@ fun SosAlertCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = SynapseTextSecondary
             )
+
+            if (alert.noteImageBase64.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                NoteImageAttachmentCard(
+                    noteImageBase64 = alert.noteImageBase64,
+                    caption = "Apuntes adjuntos por ${alert.authorName}"
+                )
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 
