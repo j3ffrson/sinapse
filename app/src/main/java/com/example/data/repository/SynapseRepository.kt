@@ -422,17 +422,22 @@ class SynapseRepository(
             }
             val path = "study_tables"
             val registration = firestore.collection(path)
-                .whereEqualTo("userId", userId)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         handleFirestoreError(error, OperationType.LIST, path)
                         trySend(localTablesFlow.value)
                         return@addSnapshotListener
                     }
+                    val myName = localProfileFlow.value?.displayName.orEmpty()
                     val remoteTables = snapshot?.toObjects(
                         StudyTable::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )?.filterNot { isLegacyDemoDocumentId(it.id) } ?: emptyList()
+                    )?.filterNot { isLegacyDemoDocumentId(it.id) }
+                        ?.map { table ->
+                            val joinedByMe = table.userId == userId ||
+                                (myName.isNotBlank() && table.participantNames.any { it.equals(myName, ignoreCase = true) })
+                            table.copy(isJoinedByCurrentUser = joinedByMe)
+                        } ?: emptyList()
 
                     val merged = (remoteTables + localTablesFlow.value)
                         .distinctBy { it.id }
@@ -453,17 +458,22 @@ class SynapseRepository(
             }
             val path = "sos_alerts"
             val registration = firestore.collection(path)
-                .whereEqualTo("userId", userId)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         handleFirestoreError(error, OperationType.LIST, path)
                         trySend(localSosFlow.value)
                         return@addSnapshotListener
                     }
+                    val myName = localProfileFlow.value?.displayName.orEmpty()
                     val remoteAlerts = snapshot?.toObjects(
                         SosAlert::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )?.filterNot { isLegacyDemoDocumentId(it.id) } ?: emptyList()
+                    )?.filterNot { isLegacyDemoDocumentId(it.id) }
+                        ?.map { alert ->
+                            val helpingByMe = myName.isNotBlank() &&
+                                alert.helperNames.any { it.equals(myName, ignoreCase = true) }
+                            alert.copy(isCurrentUserHelping = helpingByMe || alert.isCurrentUserHelping)
+                        } ?: emptyList()
 
                     val merged = (remoteAlerts + localSosFlow.value)
                         .distinctBy { it.id }
@@ -487,7 +497,6 @@ class SynapseRepository(
             }
             val path = "collaboration_messages"
             val registration = firestore.collection(path)
-                .whereEqualTo("userId", userId)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         handleFirestoreError(error, OperationType.LIST, path)

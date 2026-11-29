@@ -118,9 +118,43 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
 
+    function isValidStudyTableUpdate(data) {
+      return data.userId is string &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+             data.campusZone is string && data.campusZone.size() >= 1 && data.campusZone.size() <= 50 &&
+             data.spotReference is string && data.spotReference.size() >= 1 && data.spotReference.size() <= 120 &&
+             data.studyVibe is string && data.studyVibe.size() >= 1 && data.studyVibe.size() <= 60 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80 &&
+             data.hostProgram is string && data.hostProgram.size() >= 1 && data.hostProgram.size() <= 80 &&
+             data.maxSeats is int && data.maxSeats >= 2 && data.maxSeats <= 12 &&
+             data.occupiedSeats is int && data.occupiedSeats >= 1 && data.occupiedSeats <= data.maxSeats &&
+             data.participantNames is list && data.participantNames.size() >= 1 && data.participantNames.size() <= 12 &&
+             data.participantNames[0] is string &&
+             data.isJoinedByCurrentUser is bool &&
+             data.isActive is bool;
+    }
+
+    function isValidSosAlertUpdate(data) {
+      return data.userId is string &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+             data.questionTitle is string && data.questionTitle.size() >= 1 && data.questionTitle.size() <= 140 &&
+             data.questionDetail is string && data.questionDetail.size() >= 1 && data.questionDetail.size() <= 500 &&
+             data.examUrgency is string && data.examUrgency.size() >= 1 && data.examUrgency.size() <= 60 &&
+             data.campusZone is string && data.campusZone.size() >= 1 && data.campusZone.size() <= 50 &&
+             data.spotReference is string && data.spotReference.size() >= 1 && data.spotReference.size() <= 120 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorProgram is string && data.authorProgram.size() >= 1 && data.authorProgram.size() <= 80 &&
+             data.isResolved is bool &&
+             data.helperNames is list && data.helperNames.size() <= 10 &&
+             (data.helperNames.size() == 0 || data.helperNames[0] is string) &&
+             data.isCurrentUserHelping is bool &&
+             data.responsesCount is int && data.responsesCount >= 0 && data.responsesCount <= 1000 &&
+             (!('noteImageBase64' in data) || (data.noteImageBase64 is string && data.noteImageBase64.size() <= 500000));
+    }
+
     match /study_tables/{tableId} {
-      allow get: if isSignedIn() && isValidId(tableId) && existing().userId == request.auth.uid;
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow get, list: if isSignedIn();
 
       allow create: if isSignedIn() &&
                        isValidId(tableId) &&
@@ -140,25 +174,29 @@ service cloud.firestore {
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidStudyTable(incoming());
 
-      allow update: if isValidStudyTable(incoming()) &&
-                       isSignedIn() &&
+      allow update: if isSignedIn() &&
                        isValidId(tableId) &&
-                       existing().userId == request.auth.uid &&
+                       isValidStudyTableUpdate(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'subject', 'topic', 'campusZone', 'spotReference', 'studyVibe',
-                         'maxSeats', 'occupiedSeats', 'participantNames',
-                         'isJoinedByCurrentUser', 'isActive', 'updatedAt'
-                       ]);
+                       (
+                         (existing().userId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'subject', 'topic', 'campusZone', 'spotReference', 'studyVibe',
+                            'hostName', 'maxSeats', 'occupiedSeats', 'participantNames',
+                            'isJoinedByCurrentUser', 'isActive', 'updatedAt'
+                          ])) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'occupiedSeats', 'participantNames', 'isJoinedByCurrentUser', 'updatedAt'
+                         ])
+                       );
 
       allow delete: if isSignedIn() && isValidId(tableId) && existing().userId == request.auth.uid;
     }
 
     match /sos_alerts/{alertId} {
-      allow get: if isSignedIn() && isValidId(alertId) && existing().userId == request.auth.uid;
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow get, list: if isSignedIn();
 
       allow create: if isSignedIn() &&
                        isValidId(alertId) &&
@@ -179,26 +217,30 @@ service cloud.firestore {
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidSosAlert(incoming());
 
-      allow update: if isValidSosAlert(incoming()) &&
-                       isSignedIn() &&
+      allow update: if isSignedIn() &&
                        isValidId(alertId) &&
-                       existing().userId == request.auth.uid &&
+                       isValidSosAlertUpdate(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'questionTitle', 'questionDetail', 'examUrgency',
-                         'campusZone', 'spotReference', 'isResolved',
-                         'helperNames', 'isCurrentUserHelping', 'responsesCount',
-                         'noteImageBase64', 'updatedAt'
-                       ]);
+                       (
+                         (existing().userId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'questionTitle', 'questionDetail', 'examUrgency',
+                            'campusZone', 'spotReference', 'authorName', 'isResolved',
+                            'helperNames', 'isCurrentUserHelping', 'responsesCount',
+                            'noteImageBase64', 'updatedAt'
+                          ])) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'isResolved', 'helperNames', 'isCurrentUserHelping', 'responsesCount', 'updatedAt'
+                         ])
+                       );
 
       allow delete: if isSignedIn() && isValidId(alertId) && existing().userId == request.auth.uid;
     }
 
     match /collaboration_messages/{messageId} {
-      allow get: if isSignedIn() && isValidId(messageId) && existing().userId == request.auth.uid;
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow get, list: if isSignedIn();
 
       allow create: if isSignedIn() &&
                        isValidId(messageId) &&
