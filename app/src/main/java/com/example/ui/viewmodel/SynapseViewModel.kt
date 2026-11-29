@@ -10,12 +10,14 @@ import com.example.data.model.StudentProfile
 import com.example.data.model.StudentStatusMode
 import com.example.data.model.StudyTable
 import com.example.data.model.UiState
+import com.example.data.model.formatDisplayNameFromEmail
 import com.example.data.repository.SynapseRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -23,27 +25,88 @@ import kotlinx.coroutines.launch
 class SynapseViewModel(
     private val repository: SynapseRepository,
     private val currentUserId: String,
-    private val initialDisplayName: String
+    private val initialDisplayName: String,
+    private val initialEmail: String = "",
+    private val initialPhotoUrl: String = ""
 ) : ViewModel() {
+
+    private val resolvedInitialName: String = initialDisplayName
+        .trim()
+        .takeIf { it.isNotBlank() && it != "Estudiante FESC" }
+        ?: formatDisplayNameFromEmail(initialEmail, initialDisplayName.ifBlank { "Estudiante FESC" })
 
     init {
         viewModelScope.launch {
             repository.purgeLegacyDemoData()
+            ensureInitialProfileSynchronized()
         }
     }
 
     val profileState: StateFlow<UiState<StudentProfile?>> = repository
         .observeStudentProfile(currentUserId)
-        .map<StudentProfile?, UiState<StudentProfile?>> { UiState.Success(it) }
+        .map<StudentProfile?, UiState<StudentProfile?>> { profile ->
+            val hydrated = profile?.copy(
+                displayName = profile.displayName.takeIf { it.isNotBlank() } ?: resolvedInitialName,
+                email = profile.email.ifBlank { initialEmail },
+                photoUrl = profile.photoUrl.ifBlank { initialPhotoUrl }
+            ) ?: defaultProfile()
+            UiState.Success(hydrated)
+        }
         .catch { error ->
             Log.w(TAG, "Error observing student profile", error)
-            emit(UiState.Error(error.message ?: "Error al cargar el perfil estudiantil"))
+            emit(UiState.Success(defaultProfile()))
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UiState.Loading
+            initialValue = UiState.Success(defaultProfile())
         )
+
+    private suspend fun ensureInitialProfileSynchronized() {
+        val existing = runCatching {
+            repository.observeStudentProfile(currentUserId).firstOrNull()
+        }.getOrNull()
+
+        if (existing == null) {
+            val initial = defaultProfile()
+            repository.saveOrUpdateProfile(
+                displayName = initial.displayName,
+                program = initial.program,
+                semester = initial.semester.toInt(),
+                currentZone = initial.currentZone,
+                statusMode = initial.statusMode,
+                enrolledSubjects = initial.enrolledSubjects,
+                helpedPeersCount = initial.helpedPeersCount.toInt(),
+                email = initial.email,
+                photoUrl = initial.photoUrl
+            )
+        } else {
+            val shouldUpdateGoogleIdentity =
+                (existing.displayName.isBlank() || existing.displayName == "Estudiante FESC") &&
+                    resolvedInitialName != "Estudiante FESC" ||
+                    (existing.email.isBlank() && initialEmail.isNotBlank()) ||
+                    (existing.photoUrl.isBlank() && initialPhotoUrl.isNotBlank())
+
+            if (shouldUpdateGoogleIdentity) {
+                val updatedName = if (existing.displayName.isBlank() || existing.displayName == "Estudiante FESC") {
+                    resolvedInitialName
+                } else {
+                    existing.displayName
+                }
+                repository.saveOrUpdateProfile(
+                    displayName = updatedName,
+                    program = existing.program,
+                    semester = existing.semester.toInt(),
+                    currentZone = existing.currentZone,
+                    statusMode = existing.statusMode,
+                    enrolledSubjects = existing.enrolledSubjects,
+                    helpedPeersCount = existing.helpedPeersCount.toInt(),
+                    email = existing.email.ifBlank { initialEmail },
+                    photoUrl = existing.photoUrl.ifBlank { initialPhotoUrl }
+                )
+            }
+        }
+    }
 
     val studyTablesState: StateFlow<UiState<List<StudyTable>>> = repository
         .observeStudyTables(currentUserId)
@@ -117,36 +180,42 @@ class SynapseViewModel(
         _bannerMessage.value = null
     }
 
+    private fun defaultProfile(): StudentProfile = StudentProfile(
+        id = currentUserId,
+        userId = currentUserId,
+        displayName = resolvedInitialName.ifBlank { "Estudiante FESC" },
+        email = initialEmail,
+        photoUrl = initialPhotoUrl,
+        program = "Ingeniería de Software",
+        semester = 5L,
+        currentZone = CampusZone.LIBRARY.id,
+        statusMode = StudentStatusMode.STUDYING.id,
+        enrolledSubjects = listOf(
+            "Cálculo Diferencial e Integral",
+            "Estructura de Datos y Algoritmos",
+            "Contabilidad General y Costos"
+        ),
+        helpedPeersCount = 0L
+    )
+
     private fun currentProfileOrDefault(): StudentProfile {
         val current = (profileState.value as? UiState.Success)?.data
-        return current ?: StudentProfile(
-            id = currentUserId,
-            userId = currentUserId,
-            displayName = initialDisplayName.ifBlank { "Estudiante FESC" },
-            program = "Ingeniería de Software",
-            semester = 5L,
-            currentZone = CampusZone.LIBRARY.id,
-            statusMode = StudentStatusMode.STUDYING.id,
-            enrolledSubjects = listOf(
-                "Cálculo Diferencial e Integral",
-                "Estructura de Datos y Algoritmos",
-                "Contabilidad General y Costos"
-            ),
-            helpedPeersCount = 0L
-        )
+        return current ?: defaultProfile()
     }
 
     fun checkInToZone(zone: CampusZone, statusMode: StudentStatusMode? = null) {
         val profile = currentProfileOrDefault()
         viewModelScope.launch {
             val result = repository.saveOrUpdateProfile(
-                displayName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Estudiante FESC" } },
+                displayName = profile.displayName.ifBlank { resolvedInitialName },
                 program = profile.program,
                 semester = profile.semester.toInt(),
                 currentZone = zone.id,
                 statusMode = statusMode?.id ?: profile.statusMode,
                 enrolledSubjects = profile.enrolledSubjects,
-                helpedPeersCount = profile.helpedPeersCount.toInt()
+                helpedPeersCount = profile.helpedPeersCount.toInt(),
+                email = profile.email.ifBlank { initialEmail },
+                photoUrl = profile.photoUrl.ifBlank { initialPhotoUrl }
             )
             result.onSuccess {
                 _bannerMessage.value = "Check-in activo en ${zone.title}"
@@ -165,20 +234,23 @@ class SynapseViewModel(
         enrolledSubjects: List<String>
     ) {
         val profile = currentProfileOrDefault()
+        val cleanName = displayName.trim().ifBlank { profile.displayName.ifBlank { resolvedInitialName } }
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.saveOrUpdateProfile(
-                displayName = displayName,
+                displayName = cleanName,
                 program = program,
                 semester = semester,
                 currentZone = currentZone.id,
                 statusMode = statusMode.id,
                 enrolledSubjects = enrolledSubjects,
-                helpedPeersCount = profile.helpedPeersCount.toInt()
+                helpedPeersCount = profile.helpedPeersCount.toInt(),
+                email = profile.email.ifBlank { initialEmail },
+                photoUrl = profile.photoUrl.ifBlank { initialPhotoUrl }
             )
             _isBusy.value = false
             result.onSuccess {
-                _bannerMessage.value = "Perfil sináptico actualizado en el campus"
+                _bannerMessage.value = "Perfil actualizado: $cleanName"
             }.onFailure {
                 _bannerMessage.value = it.localizedMessage ?: "No se pudo guardar el perfil"
             }
@@ -202,7 +274,7 @@ class SynapseViewModel(
                 campusZone = campusZone.id,
                 spotReference = spotReference,
                 studyVibe = studyVibe,
-                hostName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Estudiante FESC" } },
+                hostName = profile.displayName.ifBlank { resolvedInitialName },
                 hostProgram = "${profile.program} • ${profile.semester}° Sem",
                 maxSeats = maxSeats
             )
@@ -217,7 +289,7 @@ class SynapseViewModel(
 
     fun toggleJoinTable(table: StudyTable) {
         val profile = currentProfileOrDefault()
-        val myName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Tú (FESC)" } }
+        val myName = profile.displayName.ifBlank { resolvedInitialName }
         viewModelScope.launch {
             val result = repository.toggleJoinStudyTable(table, myName)
             result.onSuccess { joined ->
@@ -259,7 +331,7 @@ class SynapseViewModel(
                 examUrgency = examUrgency,
                 campusZone = campusZone.id,
                 spotReference = spotReference,
-                authorName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Estudiante FESC" } },
+                authorName = profile.displayName.ifBlank { resolvedInitialName },
                 authorProgram = "${profile.program} • ${profile.semester}° Sem",
                 noteImageBase64 = noteImageBase64
             )
@@ -274,7 +346,7 @@ class SynapseViewModel(
 
     fun respondInPersonToSos(alert: SosAlert, customNote: String? = null) {
         val profile = currentProfileOrDefault()
-        val helperName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Mentor FESC" } }
+        val helperName = profile.displayName.ifBlank { resolvedInitialName }
         viewModelScope.launch {
             val result = repository.offerHelpOnSos(
                 alert = alert,
@@ -290,7 +362,9 @@ class SynapseViewModel(
                     currentZone = alert.campusZone,
                     statusMode = StudentStatusMode.MENTOR.id,
                     enrolledSubjects = profile.enrolledSubjects,
-                    helpedPeersCount = profile.helpedPeersCount.toInt() + 1
+                    helpedPeersCount = profile.helpedPeersCount.toInt() + 1,
+                    email = profile.email.ifBlank { initialEmail },
+                    photoUrl = profile.photoUrl.ifBlank { initialPhotoUrl }
                 )
                 _bannerMessage.value = "¡Confirmado! Avisamos a ${alert.authorName} que vas en camino."
             }.onFailure {
@@ -320,7 +394,7 @@ class SynapseViewModel(
     ) {
         if (content.isBlank() && noteImageBase64.isBlank()) return
         val profile = currentProfileOrDefault()
-        val senderName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Estudiante FESC" } }
+        val senderName = profile.displayName.ifBlank { resolvedInitialName }
         viewModelScope.launch {
             repository.postCollaborationMessage(
                 parentId = parentId,

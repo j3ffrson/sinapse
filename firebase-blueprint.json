@@ -13,6 +13,14 @@
           "type": "string",
           "description": "Student full name or alias."
         },
+        "email": {
+          "type": "string",
+          "description": "Student institutional or Google account email address (e.g. @fesc.edu.co)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Google account profile picture URL of the student."
+        },
         "program": {
           "type": "string",
           "description": "University academic program at FESC."

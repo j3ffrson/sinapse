@@ -76,13 +76,17 @@ import com.example.data.model.SosAlert
 import com.example.data.model.StudentProfile
 import com.example.data.model.StudyTable
 import com.example.data.model.UiState
+import com.example.data.model.formatDisplayNameFromEmail
 import com.example.data.repository.SynapseRepository
 import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.CampusSession
+import com.example.ui.auth.SessionPrefs
 import com.example.ui.auth.safeFirebaseAuth
 import com.example.ui.auth.signOut
 import com.example.ui.components.CollaborationThreadScreen
 import com.example.ui.components.CreateStudyTableScreen
 import com.example.ui.components.LaunchSosAlertScreen
+import com.example.ui.components.StudentAvatar
 import com.example.ui.components.StudentProfileScreen
 import com.example.ui.screens.CampusRadarScreen
 import com.example.ui.screens.SosRadarScreen
@@ -143,29 +147,42 @@ fun AppNavigation(auth: FirebaseAuth? = null) {
     val resolvedAuth = remember(auth, context) { auth ?: safeFirebaseAuth(context) }
     val authFlowUser by resolvedAuth.authStateFlow()
         .collectAsStateWithLifecycle(initialValue = resolvedAuth?.currentUser)
-    var directFirebaseUser by remember { mutableStateOf(resolvedAuth?.currentUser) }
-    var localCampusDisplayName by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedSession by remember { mutableStateOf(SessionPrefs.loadSession(context)) }
 
-    val activeFirebaseUser = authFlowUser ?: directFirebaseUser
+    val activeFirebaseUser = authFlowUser
+    val currentSession: CampusSession? = remember(activeFirebaseUser, savedSession) {
+        when {
+            activeFirebaseUser != null -> {
+                val email = activeFirebaseUser.email ?: savedSession?.email.orEmpty()
+                val photoUrl = activeFirebaseUser.photoUrl?.toString()
+                    ?: savedSession?.photoUrl.orEmpty()
+                val displayName = savedSession?.displayName?.takeIf {
+                    it.isNotBlank() && it != "Estudiante FESC"
+                } ?: activeFirebaseUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: formatDisplayNameFromEmail(email)
+                CampusSession(
+                    userId = activeFirebaseUser.uid,
+                    displayName = displayName,
+                    email = email,
+                    photoUrl = photoUrl,
+                    isFirebaseAuthenticated = true
+                ).also { SessionPrefs.saveSession(context, it) }
+            }
+            savedSession != null -> savedSession
+            else -> null
+        }
+    }
 
-    if (activeFirebaseUser == null && localCampusDisplayName == null) {
+    if (currentSession == null) {
         AuthScreen(
-            onAuthSuccess = {
-                directFirebaseUser = resolvedAuth?.currentUser
-                if (directFirebaseUser == null) {
-                    localCampusDisplayName = "Estudiante FESC"
-                }
-            },
-            onEnterLocalCampus = { displayName ->
-                localCampusDisplayName = displayName.ifBlank { "Estudiante FESC" }
+            onSessionEstablished = { newSession ->
+                SessionPrefs.saveSession(context, newSession)
+                savedSession = newSession
             }
         )
     } else {
-        val isLocalMode = activeFirebaseUser == null
-        val sessionKey = activeFirebaseUser?.uid ?: "local_campus_session"
-        val displayName = activeFirebaseUser?.displayName
-            ?: localCampusDisplayName
-            ?: "Estudiante FESC"
+        val isLocalMode = !currentSession.isFirebaseAuthenticated || activeFirebaseUser == null
+        val sessionKey = currentSession.userId.ifBlank { "local_campus_session" }
 
         val viewModel: SynapseViewModel = viewModel(
             key = sessionKey,
@@ -199,10 +216,13 @@ fun AppNavigation(auth: FirebaseAuth? = null) {
                         repository = SynapseRepository(
                             db = db,
                             isLocalSession = isLocalMode || db == null,
-                            localUserId = sessionKey
+                            localUserId = sessionKey,
+                            context = app
                         ),
                         currentUserId = sessionKey,
-                        initialDisplayName = displayName
+                        initialDisplayName = currentSession.displayName,
+                        initialEmail = currentSession.email,
+                        initialPhotoUrl = currentSession.photoUrl
                     )
                 }
             }
@@ -210,8 +230,8 @@ fun AppNavigation(auth: FirebaseAuth? = null) {
         MainSynapseScaffold(
             viewModel = viewModel,
             onExitSession = {
-                directFirebaseUser = null
-                localCampusDisplayName = null
+                SessionPrefs.clearSession(context)
+                savedSession = null
             }
         )
     }
@@ -363,11 +383,10 @@ fun MainSynapseScaffold(
                             onClick = { showProfileDialog = true },
                             modifier = Modifier.testTag("open_profile_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountCircle,
-                                contentDescription = "Perfil Estudiantil",
-                                tint = SynapseCyan,
-                                modifier = Modifier.size(28.dp)
+                            StudentAvatar(
+                                photoUrl = profile?.photoUrl.orEmpty(),
+                                displayName = profile?.displayName ?: "Estudiante FESC",
+                                size = 30.dp
                             )
                         }
                     }
@@ -475,6 +494,7 @@ fun MainSynapseScaffold(
                     profile = profile,
                     onDismiss = { showProfileDialog = false },
                     onSaveProfile = { name, program, semester, zone, status, subjects ->
+                        SessionPrefs.updateDisplayName(context, name)
                         viewModel.updateProfileDetails(
                             displayName = name,
                             program = program,

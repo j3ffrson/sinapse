@@ -118,13 +118,28 @@ val FESC_COMMON_SUBJECTS = listOf(
     "Diseño de Interfaces UX/UI"
 )
 
+fun formatDisplayNameFromEmail(email: String, fallback: String = "Estudiante FESC"): String {
+    val prefix = email.trim().substringBefore("@").trim()
+    if (prefix.isBlank()) return fallback
+    return prefix
+        .split(".", "_", "-")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString(" ") { part ->
+            part.lowercase().replaceFirstChar { it.titlecase() }
+        }
+        .ifBlank { fallback }
+}
+
 @IgnoreExtraProperties
 data class StudentProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
     val displayName: String = "",
+    val email: String = "",
+    val photoUrl: String = "",
     val program: String = "Ingeniería de Software",
-    val semester: Long = 4L,
+    val semester: Long = 5L,
     val currentZone: String = CampusZone.LIBRARY.id,
     val statusMode: String = StudentStatusMode.STUDYING.id,
     val enrolledSubjects: List<String> = emptyList(),

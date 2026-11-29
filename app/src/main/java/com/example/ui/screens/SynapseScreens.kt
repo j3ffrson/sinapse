@@ -72,6 +72,7 @@ import com.example.data.model.StudentStatusMode
 import com.example.data.model.StudyTable
 import com.example.ui.components.InteractiveCampusRadarCard
 import com.example.ui.components.NoteImageAttachmentCard
+import com.example.ui.components.StudentAvatar
 import com.example.ui.theme.SynapseAmber
 import com.example.ui.theme.SynapseBorder
 import com.example.ui.theme.SynapseCardSurface
@@ -560,27 +561,28 @@ private fun StudentLiveStatusBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(SynapseCyan.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.School,
-                            contentDescription = null,
-                            tint = SynapseCyan,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                    StudentAvatar(
+                        photoUrl = profile?.photoUrl.orEmpty(),
+                        displayName = profile?.displayName?.ifBlank { "Estudiante FESC" } ?: "Estudiante FESC",
+                        size = 48.dp
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
                             text = profile?.displayName?.ifBlank { "Estudiante FESC" } ?: "Estudiante FESC",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
                         )
+                        if (!profile?.email.isNullOrBlank()) {
+                            Text(
+                                text = profile?.email.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SynapseCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
                             text = "${profile?.program ?: "Ingeniería de Software"} • ${profile?.semester ?: 5}° Semestre",
                             style = MaterialTheme.typography.bodySmall,

@@ -53,9 +53,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.example.ui.theme.SynapseBorder
 import com.example.ui.theme.SynapseCardSurface
 import com.example.ui.theme.SynapseCyan
@@ -103,6 +105,62 @@ fun rememberNoteImageBitmap(base64String: String): ImageBitmap? {
             val bytes = Base64.decode(base64String, Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }.getOrNull()
+    }
+}
+
+@Composable
+fun StudentAvatar(
+    photoUrl: String,
+    displayName: String,
+    size: Dp = 44.dp,
+    modifier: Modifier = Modifier
+) {
+    var imageLoadFailed by remember(photoUrl) { mutableStateOf(false) }
+    val initials = remember(displayName) {
+        displayName
+            .trim()
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercase() }
+            .ifBlank { "FE" }
+    }
+
+    Surface(
+        modifier = modifier.size(size),
+        shape = CircleShape,
+        color = SynapseCyan.copy(alpha = 0.16f),
+        border = BorderStroke(1.2.dp, SynapseCyan.copy(alpha = 0.55f))
+    ) {
+        if (photoUrl.isNotBlank() && !imageLoadFailed) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = "Foto de perfil de $displayName",
+                contentScale = ContentScale.Crop,
+                onError = { imageLoadFailed = true },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = initials,
+                    style = if (size >= 52.dp) {
+                        MaterialTheme.typography.titleMedium
+                    } else if (size >= 38.dp) {
+                        MaterialTheme.typography.labelLarge
+                    } else {
+                        MaterialTheme.typography.labelSmall
+                    },
+                    color = SynapseCyan,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 

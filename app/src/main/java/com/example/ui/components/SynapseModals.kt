@@ -1268,16 +1268,22 @@ fun StudentProfileScreen(
 ) {
     BackHandler { onDismiss() }
 
-    var displayName by remember { mutableStateOf(profile?.displayName ?: "Estudiante FESC") }
-    var selectedProgram by remember { mutableStateOf(profile?.program ?: FESC_PROGRAMS.first()) }
-    var semester by remember { mutableIntStateOf((profile?.semester ?: 5L).toInt()) }
-    var selectedZone by remember {
+    var displayName by remember(profile?.displayName) {
+        mutableStateOf(profile?.displayName?.takeIf { it.isNotBlank() } ?: "Estudiante FESC")
+    }
+    var selectedProgram by remember(profile?.program) {
+        mutableStateOf(profile?.program?.takeIf { it.isNotBlank() } ?: FESC_PROGRAMS.first())
+    }
+    var semester by remember(profile?.semester) {
+        mutableIntStateOf((profile?.semester ?: 5L).toInt())
+    }
+    var selectedZone by remember(profile?.currentZone) {
         mutableStateOf(CampusZone.fromId(profile?.currentZone ?: CampusZone.LIBRARY.id))
     }
-    var selectedStatus by remember {
+    var selectedStatus by remember(profile?.statusMode) {
         mutableStateOf(StudentStatusMode.fromId(profile?.statusMode ?: StudentStatusMode.STUDYING.id))
     }
-    var selectedSubjects by remember {
+    var selectedSubjects by remember(profile?.enrolledSubjects) {
         mutableStateOf(
             profile?.enrolledSubjects?.takeIf { it.isNotEmpty() }
                 ?: FESC_COMMON_SUBJECTS.take(3)
@@ -1513,6 +1519,57 @@ fun StudentProfileScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StudentAvatar(
+                            photoUrl = profile?.photoUrl.orEmpty(),
+                            displayName = displayName,
+                            size = 58.dp
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = displayName.ifBlank { "Estudiante FESC" },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!profile?.email.isNullOrBlank()) {
+                                Text(
+                                    text = profile?.email.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SynapseCyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Surface(
+                                color = SynapseEmerald.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, SynapseEmerald.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = if (profile?.email?.endsWith("@fesc.edu.co", ignoreCase = true) == true) {
+                                        "Cuenta Institucional FESC Verificada"
+                                    } else {
+                                        "Sesión Activa en el Campus"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SynapseEmerald,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
                     Text(
                         text = "Datos Académicos en el Campus",
                         style = MaterialTheme.typography.titleMedium,
@@ -1525,7 +1582,9 @@ fun StudentProfileScreen(
                         value = displayName,
                         onValueChange = { displayName = it },
                         label = { Text("Tu nombre en el campus") },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_display_name_input"),
                         singleLine = true
                     )
 

@@ -24,6 +24,8 @@ service cloud.firestore {
     function isValidStudentProfile(data) {
       return data.userId is string && data.userId == request.auth.uid &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
              data.program is string && data.program.size() >= 1 && data.program.size() <= 80 &&
              data.semester is int && data.semester >= 1 && data.semester <= 12 &&
              data.currentZone is string && data.currentZone.size() >= 1 && data.currentZone.size() <= 60 &&
@@ -92,9 +94,9 @@ service cloud.firestore {
                          'helpedPeersCount', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'userId', 'displayName', 'program', 'semester',
-                         'currentZone', 'statusMode', 'enrolledSubjects',
-                         'helpedPeersCount', 'createdAt', 'updatedAt'
+                         'userId', 'displayName', 'email', 'photoUrl',
+                         'program', 'semester', 'currentZone', 'statusMode',
+                         'enrolledSubjects', 'helpedPeersCount', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
@@ -108,8 +110,9 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'displayName', 'program', 'semester', 'currentZone',
-                         'statusMode', 'enrolledSubjects', 'helpedPeersCount', 'updatedAt'
+                         'displayName', 'email', 'photoUrl', 'program', 'semester',
+                         'currentZone', 'statusMode', 'enrolledSubjects',
+                         'helpedPeersCount', 'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
