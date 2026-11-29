@@ -166,10 +166,16 @@ fun AppNavigation(auth: FirebaseAuth? = null) {
                     email = email,
                     photoUrl = photoUrl,
                     isFirebaseAuthenticated = true
-                ).also { SessionPrefs.saveSession(context, it) }
+                )
             }
             savedSession != null -> savedSession
             else -> null
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(currentSession) {
+        if (currentSession != null) {
+            SessionPrefs.saveSession(context, currentSession)
         }
     }
 

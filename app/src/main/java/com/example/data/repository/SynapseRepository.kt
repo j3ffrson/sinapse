@@ -15,12 +15,17 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -54,10 +59,34 @@ class SynapseRepository(
     private val auth: FirebaseAuth?
         get() = runCatching { FirebaseAuth.getInstance() }.getOrNull()
 
-    private val localProfileFlow = MutableStateFlow<StudentProfile?>(loadPersistedProfile())
-    private val localTablesFlow = MutableStateFlow<List<StudyTable>>(loadPersistedTables())
-    private val localSosFlow = MutableStateFlow<List<SosAlert>>(loadPersistedSosAlerts())
-    private val localMessagesFlow = MutableStateFlow<List<CollaborationMessage>>(loadPersistedMessages())
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val localProfileFlow = MutableStateFlow<StudentProfile?>(null)
+    private val localTablesFlow = MutableStateFlow<List<StudyTable>>(emptyList())
+    private val localSosFlow = MutableStateFlow<List<SosAlert>>(emptyList())
+    private val localMessagesFlow = MutableStateFlow<List<CollaborationMessage>>(emptyList())
+
+    init {
+        ioScope.launch {
+            loadPersistedProfile()?.let { persisted ->
+                if (localProfileFlow.value == null) {
+                    localProfileFlow.value = persisted
+                }
+            }
+            val tables = loadPersistedTables()
+            if (tables.isNotEmpty() && localTablesFlow.value.isEmpty()) {
+                localTablesFlow.value = tables
+            }
+            val alerts = loadPersistedSosAlerts()
+            if (alerts.isNotEmpty() && localSosFlow.value.isEmpty()) {
+                localSosFlow.value = alerts
+            }
+            val messages = loadPersistedMessages()
+            if (messages.isNotEmpty() && localMessagesFlow.value.isEmpty()) {
+                localMessagesFlow.value = messages
+            }
+        }
+    }
 
     private fun requireUserId(): String {
         if (useLocalStore) return localUserId

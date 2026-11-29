@@ -442,13 +442,7 @@ fun AuthScreen(
             )
             SessionPrefs.saveSession(context, session)
             onSessionEstablished(session)
-            return@LaunchedEffect
         }
-        attemptSilentAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onSessionEstablished = onSessionEstablished
-        )
     }
 
     Box(
