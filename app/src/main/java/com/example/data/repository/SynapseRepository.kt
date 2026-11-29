@@ -15,6 +15,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +61,7 @@ class SynapseRepository(
         get() = runCatching { FirebaseAuth.getInstance() }.getOrNull()
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val initialLoadComplete = CompletableDeferred<Unit>()
 
     private val localProfileFlow = MutableStateFlow<StudentProfile?>(null)
     private val localTablesFlow = MutableStateFlow<List<StudyTable>>(emptyList())
@@ -68,24 +70,40 @@ class SynapseRepository(
 
     init {
         ioScope.launch {
-            loadPersistedProfile()?.let { persisted ->
-                if (localProfileFlow.value == null) {
-                    localProfileFlow.value = persisted
+            try {
+                val persistedProfile = loadPersistedProfile()
+                if (persistedProfile != null && localProfileFlow.value == null) {
+                    localProfileFlow.value = persistedProfile
                 }
-            }
-            val tables = loadPersistedTables()
-            if (tables.isNotEmpty() && localTablesFlow.value.isEmpty()) {
-                localTablesFlow.value = tables
-            }
-            val alerts = loadPersistedSosAlerts()
-            if (alerts.isNotEmpty() && localSosFlow.value.isEmpty()) {
-                localSosFlow.value = alerts
-            }
-            val messages = loadPersistedMessages()
-            if (messages.isNotEmpty() && localMessagesFlow.value.isEmpty()) {
-                localMessagesFlow.value = messages
+                val persistedTables = loadPersistedTables()
+                if (persistedTables.isNotEmpty()) {
+                    localTablesFlow.value = (localTablesFlow.value + persistedTables)
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                val persistedAlerts = loadPersistedSosAlerts()
+                if (persistedAlerts.isNotEmpty()) {
+                    localSosFlow.value = (localSosFlow.value + persistedAlerts)
+                        .distinctBy { it.id }
+                        .sortedWith(
+                            compareBy<SosAlert> { it.isResolved }
+                                .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        )
+                }
+                val persistedMessages = loadPersistedMessages()
+                if (persistedMessages.isNotEmpty()) {
+                    localMessagesFlow.value = (localMessagesFlow.value + persistedMessages)
+                        .distinctBy { it.id }
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+            } finally {
+                initialLoadComplete.complete(Unit)
             }
         }
+    }
+
+    suspend fun awaitInitialLoad() {
+        initialLoadComplete.await()
     }
 
     private fun requireUserId(): String {
@@ -1028,13 +1046,26 @@ class SynapseRepository(
     }
 
     suspend fun purgeLegacyDemoData(): Result<Unit> = runCatching {
-        updateAndPersistTables(localTablesFlow.value.filterNot { isLegacyDemoDocumentId(it.id) })
-        updateAndPersistSosAlerts(localSosFlow.value.filterNot { isLegacyDemoDocumentId(it.id) })
-        updateAndPersistMessages(
-            localMessagesFlow.value.filterNot {
-                isLegacyDemoDocumentId(it.id) || isLegacyDemoDocumentId(it.parentId)
-            }
-        )
+        awaitInitialLoad()
+        val currentTables = localTablesFlow.value
+        val filteredTables = currentTables.filterNot { isLegacyDemoDocumentId(it.id) }
+        if (filteredTables.size != currentTables.size) {
+            updateAndPersistTables(filteredTables)
+        }
+
+        val currentAlerts = localSosFlow.value
+        val filteredAlerts = currentAlerts.filterNot { isLegacyDemoDocumentId(it.id) }
+        if (filteredAlerts.size != currentAlerts.size) {
+            updateAndPersistSosAlerts(filteredAlerts)
+        }
+
+        val currentMessages = localMessagesFlow.value
+        val filteredMessages = currentMessages.filterNot {
+            isLegacyDemoDocumentId(it.id) || isLegacyDemoDocumentId(it.parentId)
+        }
+        if (filteredMessages.size != currentMessages.size) {
+            updateAndPersistMessages(filteredMessages)
+        }
 
         val firestore = db
         if (useLocalStore || firestore == null) {

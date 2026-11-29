@@ -64,6 +64,7 @@ class SynapseViewModel(
         )
 
     private suspend fun ensureInitialProfileSynchronized() {
+        repository.awaitInitialLoad()
         val existing = runCatching {
             repository.observeStudentProfile(currentUserId).firstOrNull()
         }.getOrNull()
