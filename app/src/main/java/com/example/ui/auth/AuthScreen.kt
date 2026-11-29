@@ -304,7 +304,6 @@ fun onGoogleSignInClicked(
     credentialManager: CredentialManager,
     onSessionEstablished: (CampusSession) -> Unit,
     onLaunchSystemGoogleAccountPicker: () -> Unit,
-    onCancelled: () -> Unit,
     scope: CoroutineScope
 ) {
     val clientId = resolveWebClientId(context)
@@ -318,12 +317,12 @@ fun onGoogleSignInClicked(
 
                 val result = try {
                     credentialManager.getCredential(activityContext, primaryRequest)
-                } catch (cancelEx: GetCredentialCancellationException) {
-                    Log.w("Auth", "User cancelled Google Sign-In sheet", cancelEx)
-                    onCancelled()
-                    return@launch
                 } catch (primaryError: Exception) {
-                    Log.w("Auth", "Primary GetSignInWithGoogleOption failed, trying GetGoogleIdOption", primaryError)
+                    Log.w(
+                        "Auth",
+                        "Primary GetSignInWithGoogleOption failed (${primaryError.javaClass.simpleName}: ${primaryError.message}), trying GetGoogleIdOption",
+                        primaryError
+                    )
                     val fallbackGoogleIdOption = GetGoogleIdOption.Builder()
                         .setFilterByAuthorizedAccounts(false)
                         .setServerClientId(clientId)
@@ -340,20 +339,20 @@ fun onGoogleSignInClicked(
                     handleGoogleCredentialResult(context, credential.data, onSessionEstablished)
                     return@launch
                 }
-            } catch (cancelEx: GetCredentialCancellationException) {
-                Log.w("Auth", "User cancelled Google Sign-In", cancelEx)
-                onCancelled()
-                return@launch
             } catch (e: Exception) {
+                // Note: On a physical device in local debug mode, Google Play Services throws
+                // GetCredentialCancellationException("[28444] Developer console is not set up correctly")
+                // AFTER the user taps their account in the bottom sheet if the SHA-1 or OAuth consent screen
+                // is restricted. Falling back to the native Google AccountPicker ensures selecting the account works!
                 Log.w(
                     "Auth",
-                    "CredentialManager Google ID token exchange failed (${e.javaClass.simpleName}: ${e.message}). Trying system Google Account Picker / OAuth2.",
+                    "CredentialManager Google ID token exchange did not complete (${e.javaClass.simpleName}: ${e.message}). Launching system Google AccountPicker.",
                     e
                 )
             }
         }
 
-        // Fallback 1: Native Android Google Account Picker sheet (selects any Google / @fesc.edu.co account signed into the device without SHA-1 / Workspace blocks)
+        // Native Android Google Account Picker sheet (selects any Google / @fesc.edu.co account on the device without SHA-1 / Developer Console 28444 blocks)
         onLaunchSystemGoogleAccountPicker()
     }
 }
@@ -592,9 +591,6 @@ fun AuthScreen(
                                         isLoading = false
                                     }
                                 }
-                            },
-                            onCancelled = {
-                                isLoading = false
                             },
                             scope = coroutineScope
                         )
