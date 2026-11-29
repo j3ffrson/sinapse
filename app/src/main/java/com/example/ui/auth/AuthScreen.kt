@@ -1,10 +1,12 @@
 package com.example.ui.auth
 
+import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,12 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,8 +44,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,14 +72,13 @@ import com.example.R
 import com.example.data.model.formatDisplayNameFromEmail
 import com.example.ui.theme.SynapseBorder
 import com.example.ui.theme.SynapseCardSurface
-import com.example.ui.theme.SynapseCoralSos
 import com.example.ui.theme.SynapseCyan
 import com.example.ui.theme.SynapseElevatedSurface
-import com.example.ui.theme.SynapseEmerald
 import com.example.ui.theme.SynapseObsidian
 import com.example.ui.theme.SynapseTextMuted
 import com.example.ui.theme.SynapseTextSecondary
 import com.example.ui.theme.isSynapseDarkMode
+import com.google.android.gms.common.AccountPicker
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -89,6 +86,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Co
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -240,6 +238,40 @@ private suspend fun handleGoogleCredentialResult(
     }
 }
 
+private suspend fun tryFirebaseWebOAuthSignIn(
+    context: Context,
+    onSessionEstablished: (CampusSession) -> Unit
+): Boolean {
+    val activity = context.findActivity() ?: return false
+    val auth = safeFirebaseAuth(context) ?: return false
+    return try {
+        val provider = OAuthProvider.newBuilder("google.com").apply {
+            addCustomParameter("prompt", "select_account")
+            scopes = listOf("email", "profile")
+        }.build()
+
+        val authResult = (auth.pendingAuthResult ?: auth.startActivityForSignInWithProvider(activity, provider)).await()
+        val fbUser = authResult.user ?: auth.currentUser ?: return false
+        val email = fbUser.email.orEmpty()
+        val displayName = fbUser.displayName?.takeIf { it.isNotBlank() }
+            ?: formatDisplayNameFromEmail(email)
+        val photoUrl = fbUser.photoUrl?.toString().orEmpty()
+        val session = CampusSession(
+            userId = fbUser.uid,
+            displayName = displayName,
+            email = email,
+            photoUrl = photoUrl,
+            isFirebaseAuthenticated = true
+        )
+        SessionPrefs.saveSession(context, session)
+        onSessionEstablished(session)
+        true
+    } catch (e: Exception) {
+        Log.w("Auth", "Firebase OAuthProvider web flow failed: ${e.javaClass.simpleName}: ${e.message}", e)
+        false
+    }
+}
+
 suspend fun attemptSilentAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -271,60 +303,58 @@ fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
     onSessionEstablished: (CampusSession) -> Unit,
-    onRequireInstitutionalFallback: (String) -> Unit,
+    onLaunchSystemGoogleAccountPicker: () -> Unit,
     onCancelled: () -> Unit,
     scope: CoroutineScope
 ) {
     val clientId = resolveWebClientId(context)
-    if (clientId.isBlank()) {
-        onRequireInstitutionalFallback("Ingresa tu correo institucional @fesc.edu.co para vincular tu perfil en este dispositivo.")
-        return
-    }
-
     val activityContext = context.findActivity() ?: context
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val primaryRequest = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
 
     scope.launch {
-        try {
-            val result = try {
-                credentialManager.getCredential(activityContext, primaryRequest)
+        if (clientId.isNotBlank()) {
+            try {
+                val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+                val primaryRequest = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
+
+                val result = try {
+                    credentialManager.getCredential(activityContext, primaryRequest)
+                } catch (cancelEx: GetCredentialCancellationException) {
+                    Log.w("Auth", "User cancelled Google Sign-In sheet", cancelEx)
+                    onCancelled()
+                    return@launch
+                } catch (primaryError: Exception) {
+                    Log.w("Auth", "Primary GetSignInWithGoogleOption failed, trying GetGoogleIdOption", primaryError)
+                    val fallbackGoogleIdOption = GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(clientId)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(fallbackGoogleIdOption)
+                        .build()
+                    credentialManager.getCredential(activityContext, fallbackRequest)
+                }
+
+                val credential = result.credential
+                if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    handleGoogleCredentialResult(context, credential.data, onSessionEstablished)
+                    return@launch
+                }
             } catch (cancelEx: GetCredentialCancellationException) {
-                Log.w("Auth", "User cancelled Google Sign-In sheet", cancelEx)
+                Log.w("Auth", "User cancelled Google Sign-In", cancelEx)
                 onCancelled()
                 return@launch
-            } catch (primaryError: Exception) {
-                Log.w("Auth", "Primary GetSignInWithGoogleOption failed, trying GetGoogleIdOption", primaryError)
-                val fallbackGoogleIdOption = GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(clientId)
-                    .setAutoSelectEnabled(false)
-                    .build()
-                val fallbackRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(fallbackGoogleIdOption)
-                    .build()
-                credentialManager.getCredential(activityContext, fallbackRequest)
+            } catch (e: Exception) {
+                Log.w(
+                    "Auth",
+                    "CredentialManager Google ID token exchange failed (${e.javaClass.simpleName}: ${e.message}). Trying system Google Account Picker / OAuth2.",
+                    e
+                )
             }
-
-            val credential = result.credential
-            if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                handleGoogleCredentialResult(context, credential.data, onSessionEstablished)
-            } else {
-                onRequireInstitutionalFallback("Confirma tu correo institucional @fesc.edu.co para cargar tu perfil académico.")
-            }
-        } catch (cancelEx: GetCredentialCancellationException) {
-            Log.w("Auth", "User cancelled Google Sign-In", cancelEx)
-            onCancelled()
-        } catch (e: Exception) {
-            Log.w(
-                "Auth",
-                "Google CredentialManager token exchange failed on this build (${e.javaClass.simpleName}: ${e.message}). Showing institutional profile setup.",
-                e
-            )
-            onRequireInstitutionalFallback(
-                "Completa tu correo institucional (@fesc.edu.co) y tu nombre por única vez para mantener tu sesión e historial guardados en este dispositivo."
-            )
         }
+
+        // Fallback 1: Native Android Google Account Picker sheet (selects any Google / @fesc.edu.co account signed into the device without SHA-1 / Workspace blocks)
+        onLaunchSystemGoogleAccountPicker()
     }
 }
 
@@ -358,10 +388,39 @@ fun AuthScreen(
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
-    var showInstitutionalForm by remember { mutableStateOf(false) }
-    var infoMessage by remember { mutableStateOf<String?>(null) }
-    var institutionalEmail by remember { mutableStateOf("") }
-    var institutionalName by remember { mutableStateOf("") }
+
+    val googleAccountPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        val pickedAccountEmail = data
+            ?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            ?.trim()
+            .orEmpty()
+
+        if (result.resultCode == Activity.RESULT_OK && pickedAccountEmail.isNotBlank()) {
+            val derivedName = formatDisplayNameFromEmail(pickedAccountEmail)
+            val session = CampusSession(
+                userId = buildDeterministicUserIdFromEmail(pickedAccountEmail),
+                displayName = derivedName,
+                email = pickedAccountEmail,
+                photoUrl = "",
+                isFirebaseAuthenticated = false
+            )
+            SessionPrefs.saveSession(context, session)
+            isLoading = false
+            onSessionEstablished(session)
+        } else {
+            // If system AccountPicker was cancelled or unavailable, try Firebase Web OAuth2 as final option
+            coroutineScope.launch {
+                val webSuccess = tryFirebaseWebOAuthSignIn(context, onSessionEstablished)
+                isLoading = false
+                if (!webSuccess) {
+                    Log.d("Auth", "Google account picker / web OAuth cancelled by user")
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val existingSaved = SessionPrefs.loadSession(context)
@@ -512,29 +571,10 @@ fun AuthScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
-
-                if (infoMessage != null) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 14.dp),
-                        color = SynapseElevatedSurface,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SynapseCyan.copy(alpha = 0.5f))
-                    ) {
-                        Text(
-                            text = infoMessage!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
+                Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
                     onClick = {
-                        infoMessage = null
                         isLoading = true
                         onGoogleSignInClicked(
                             context = context,
@@ -543,10 +583,21 @@ fun AuthScreen(
                                 isLoading = false
                                 onSessionEstablished(session)
                             },
-                            onRequireInstitutionalFallback = { msg ->
-                                isLoading = false
-                                showInstitutionalForm = true
-                                infoMessage = msg
+                            onLaunchSystemGoogleAccountPicker = {
+                                runCatching {
+                                    val pickerIntent = AccountPicker.newChooseAccountIntent(
+                                        AccountPicker.AccountChooserOptions.Builder()
+                                            .setAllowableAccountsTypes(listOf("com.google"))
+                                            .setAlwaysShowAccountPicker(true)
+                                            .build()
+                                    )
+                                    googleAccountPickerLauncher.launch(pickerIntent)
+                                }.onFailure {
+                                    coroutineScope.launch {
+                                        tryFirebaseWebOAuthSignIn(context, onSessionEstablished)
+                                        isLoading = false
+                                    }
+                                }
                             },
                             onCancelled = {
                                 isLoading = false
@@ -573,7 +624,7 @@ fun AuthScreen(
                         )
                     } else {
                         Text(
-                            text = "Continuar con Google (@fesc.edu.co)",
+                            text = "Continuar con Google",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
@@ -581,117 +632,10 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (!showInstitutionalForm) {
-                    OutlinedButton(
-                        onClick = { showInstitutionalForm = true },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SynapseBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("toggle_institutional_email_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Email,
-                            contentDescription = null,
-                            tint = SynapseCyan,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Ingresar con correo @fesc.edu.co",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-
-                AnimatedVisibility(visible = showInstitutionalForm) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = institutionalEmail,
-                            onValueChange = { newEmail ->
-                                institutionalEmail = newEmail
-                                if (institutionalName.isBlank() ||
-                                    institutionalName == formatDisplayNameFromEmail(institutionalEmail.dropLast(1), "")
-                                ) {
-                                    val suggested = formatDisplayNameFromEmail(newEmail, "")
-                                    if (suggested.isNotBlank()) {
-                                        institutionalName = suggested
-                                    }
-                                }
-                            },
-                            label = { Text("Correo institucional FESC") },
-                            placeholder = { Text("usuario@fesc.edu.co") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Email, contentDescription = null, tint = SynapseCyan)
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("institutional_email_input")
-                        )
-
-                        OutlinedTextField(
-                            value = institutionalName,
-                            onValueChange = { institutionalName = it },
-                            label = { Text("Tu nombre y apellido") },
-                            placeholder = { Text("Ej: Camila Vargas") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Person, contentDescription = null, tint = SynapseCyan)
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("institutional_name_input")
-                        )
-
-                        Button(
-                            onClick = {
-                                val cleanEmail = institutionalEmail.trim().ifBlank { "estudiante@fesc.edu.co" }
-                                val cleanName = institutionalName.trim()
-                                    .ifBlank { formatDisplayNameFromEmail(cleanEmail) }
-                                val session = CampusSession(
-                                    userId = buildDeterministicUserIdFromEmail(cleanEmail),
-                                    displayName = cleanName,
-                                    email = cleanEmail,
-                                    photoUrl = "",
-                                    isFirebaseAuthenticated = false
-                                )
-                                SessionPrefs.saveSession(context, session)
-                                onSessionEstablished(session)
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SynapseEmerald,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("confirm_institutional_login_button")
-                        ) {
-                            Text(
-                                text = "Iniciar Sesión Institucional",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Tu sesión, perfil, mesas y alertas SOS permanecerán guardadas automáticamente en tu dispositivo.",
+                    text = "Inicia sesión con tu cuenta institucional (@fesc.edu.co) o personal de Google.",
                     style = MaterialTheme.typography.bodySmall,
                     color = SynapseTextMuted,
                     textAlign = TextAlign.Center
