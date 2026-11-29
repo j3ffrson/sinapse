@@ -1,11 +1,14 @@
 package com.example.ui.auth
 
+import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +69,7 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.data.model.formatDisplayNameFromEmail
 import com.example.data.model.isRawEmailDerivedPlaceholderName
@@ -77,6 +81,8 @@ import com.example.ui.theme.SynapseObsidian
 import com.example.ui.theme.SynapseTextMuted
 import com.example.ui.theme.SynapseTextSecondary
 import com.example.ui.theme.isSynapseDarkMode
+import com.google.android.gms.common.AccountPicker
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -267,12 +273,6 @@ private suspend fun handleGoogleCredentialResult(
     }
 }
 
-/**
- * Performs a real Firebase OAuth2 Web Sign-In with Google (`OAuthProvider("google.com")`).
- * Uses Firebase's Web OAuth client directly in a SINGLE selector step and returns the user's
- * full `FirebaseUser.displayName` ("Jefferson Chaustre"), `email` ("est_jr_chaustre@fesc.edu.co"),
- * and `photoUrl` (Google profile picture).
- */
 private suspend fun tryFirebaseWebOAuthSignIn(
     context: Context,
     onSessionEstablished: (CampusSession) -> Unit
@@ -326,21 +326,36 @@ fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
     onSessionEstablished: (CampusSession) -> Unit,
+    onLaunchSystemAccountPicker: () -> Unit,
     onFinished: () -> Unit,
     scope: CoroutineScope
 ) {
     val clientId = resolveWebClientId(context)
     val activityContext = context.findActivity() ?: context
-    val canUseNativeCredentialManager =
-        clientId.isNotBlank() && isApkSignedWithProvisionedCertificate(context)
+    val shaMatches = isApkSignedWithProvisionedCertificate(context)
 
     scope.launch {
-        if (canUseNativeCredentialManager) {
-            // Single native CredentialManager selector when APK signature matches google-services.json
+        // 1. If the APK is signed with the provisioned Firebase certificate (debug.keystore),
+        // launch the single-tap Jetpack CredentialManager bottom sheet.
+        if (clientId.isNotBlank() && shaMatches) {
             try {
                 val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
                 val primaryRequest = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
-                val result = credentialManager.getCredential(activityContext, primaryRequest)
+
+                val result = try {
+                    credentialManager.getCredential(activityContext, primaryRequest)
+                } catch (noCredEx: NoCredentialException) {
+                    val googleIdOption = GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(clientId)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(googleIdOption)
+                        .build()
+                    credentialManager.getCredential(activityContext, fallbackRequest)
+                }
+
                 val credential = result.credential
                 if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     handleGoogleCredentialResult(context, credential.data, onSessionEstablished)
@@ -348,26 +363,33 @@ fun onGoogleSignInClicked(
                     return@launch
                 }
             } catch (e: Exception) {
-                Log.w("Auth", "CredentialManager sign-in did not complete: ${e.javaClass.simpleName}: ${e.message}", e)
+                Log.w("Auth", "CredentialManager sign-in exception: ${e.javaClass.simpleName}: ${e.message}", e)
                 val msg = e.message.orEmpty()
-                // Only fall back to OAuthProvider if CredentialManager itself isn't configured (e.g. 28444),
-                // never open a second selector if the user simply closed the dialog.
-                if (msg.contains("28444") || msg.contains("Developer console", ignoreCase = true)) {
-                    tryFirebaseWebOAuthSignIn(
-                        context = context,
-                        onSessionEstablished = onSessionEstablished
-                    )
+                // Only if CredentialManager failed to open or was rejected by Developer Console (28444 / NoCredentialException),
+                // open the fallback selector so the user always sees a selector!
+                if (e is NoCredentialException || msg.contains("28444") || msg.contains("Developer console", ignoreCase = true)) {
+                    val webOpened = tryFirebaseWebOAuthSignIn(context, onSessionEstablished)
+                    if (!webOpened) {
+                        onLaunchSystemAccountPicker()
+                        return@launch
+                    }
                 }
                 onFinished()
                 return@launch
             }
-        } else {
-            // Single OAuth2 selector when running with a custom/local signing certificate
-            tryFirebaseWebOAuthSignIn(
-                context = context,
-                onSessionEstablished = onSessionEstablished
-            )
+        }
+
+        // 2. If signed with a custom release keystore in Android Studio whose SHA-1 isn't in google-services.json yet:
+        // Do NOT open CredentialManager first (that avoids the double selector!).
+        // Instead, open a single selector: try Firebase OAuthProvider first, and if blocked, immediately open the native Android AccountPicker.
+        val webSuccess = tryFirebaseWebOAuthSignIn(
+            context = context,
+            onSessionEstablished = onSessionEstablished
+        )
+        if (webSuccess) {
             onFinished()
+        } else {
+            onLaunchSystemAccountPicker()
         }
     }
 }
@@ -402,6 +424,29 @@ fun AuthScreen(
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
+
+    val googleAccountPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val pickedAccountEmail = result.data
+            ?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            ?.trim()
+            .orEmpty()
+
+        isLoading = false
+        if (result.resultCode == Activity.RESULT_OK && pickedAccountEmail.isNotBlank()) {
+            val derivedName = formatDisplayNameFromEmail(pickedAccountEmail)
+            val session = CampusSession(
+                userId = buildDeterministicUserIdFromEmail(pickedAccountEmail),
+                displayName = derivedName,
+                email = pickedAccountEmail,
+                photoUrl = "",
+                isFirebaseAuthenticated = false
+            )
+            SessionPrefs.saveSession(context, session)
+            onSessionEstablished(session)
+        }
+    }
 
     LaunchedEffect(Unit) {
         val fbUser = safeFirebaseAuth(context)?.currentUser
@@ -557,6 +602,19 @@ fun AuthScreen(
                             onSessionEstablished = { session ->
                                 isLoading = false
                                 onSessionEstablished(session)
+                            },
+                            onLaunchSystemAccountPicker = {
+                                runCatching {
+                                    val pickerIntent = AccountPicker.newChooseAccountIntent(
+                                        AccountPicker.AccountChooserOptions.Builder()
+                                            .setAllowableAccountsTypes(listOf("com.google"))
+                                            .setAlwaysShowAccountPicker(true)
+                                            .build()
+                                    )
+                                    googleAccountPickerLauncher.launch(pickerIntent)
+                                }.onFailure {
+                                    isLoading = false
+                                }
                             },
                             onFinished = {
                                 isLoading = false
