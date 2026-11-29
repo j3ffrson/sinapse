@@ -1,15 +1,45 @@
 package com.example.ui.theme
 
-import androidx.compose.runtime.getValue
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
+private const val THEME_PREFS_NAME = "fesc_synapse_theme_prefs_v1"
+private const val KEY_DARK_MODE = "is_dark_mode"
+private const val KEY_COLORBLIND_MODE = "is_colorblind_mode"
+
+private var themePrefs: SharedPreferences? = null
+private val darkModeState = mutableStateOf(false)
+private val colorblindModeState = mutableStateOf(false)
+
+fun initSynapseThemePreferences(context: Context) {
+    if (themePrefs != null) return
+    val prefs = context.applicationContext.getSharedPreferences(THEME_PREFS_NAME, Context.MODE_PRIVATE)
+    themePrefs = prefs
+    darkModeState.value = prefs.getBoolean(KEY_DARK_MODE, false)
+    colorblindModeState.value = prefs.getBoolean(KEY_COLORBLIND_MODE, false)
+}
+
 // Global reactive theme state: false = Light Mode (high-contrast white surfaces), true = Dark Mode (high-contrast charcoal with bright text)
-var isSynapseDarkMode by mutableStateOf(false)
+var isSynapseDarkMode: Boolean
+    get() = darkModeState.value
+    set(value) {
+        if (darkModeState.value != value) {
+            darkModeState.value = value
+            themePrefs?.edit()?.putBoolean(KEY_DARK_MODE, value)?.apply()
+        }
+    }
 
 // Global reactive accessibility state: Okabe-Ito universal colorblind-safe palette (Protanopia, Deuteranopia, Tritanopia)
-var isSynapseColorblindMode by mutableStateOf(false)
+var isSynapseColorblindMode: Boolean
+    get() = colorblindModeState.value
+    set(value) {
+        if (colorblindModeState.value != value) {
+            colorblindModeState.value = value
+            themePrefs?.edit()?.putBoolean(KEY_COLORBLIND_MODE, value)?.apply()
+        }
+    }
 
 // Dynamic Backgrounds & Surfaces (FESC Institutional Identity)
 val SynapseObsidian: Color

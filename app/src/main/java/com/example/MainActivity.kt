@@ -100,6 +100,7 @@ import com.example.ui.theme.SynapseElevatedSurface
 import com.example.ui.theme.SynapseObsidian
 import com.example.ui.theme.SynapseSurface
 import com.example.ui.theme.SynapseTextSecondary
+import com.example.ui.theme.initSynapseThemePreferences
 import com.example.ui.theme.isSynapseDarkMode
 import com.example.ui.viewmodel.SynapseViewModel
 import com.google.firebase.FirebaseApp
@@ -113,6 +114,7 @@ import kotlinx.coroutines.flow.callbackFlow
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initSynapseThemePreferences(this)
         runCatching {
             if (FirebaseApp.getApps(this).isEmpty()) {
                 FirebaseApp.initializeApp(this)

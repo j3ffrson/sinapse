@@ -1,12 +1,11 @@
 package com.example.ui.auth
 
-import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -78,8 +77,6 @@ import com.example.ui.theme.SynapseObsidian
 import com.example.ui.theme.SynapseTextMuted
 import com.example.ui.theme.SynapseTextSecondary
 import com.example.ui.theme.isSynapseDarkMode
-import com.google.android.gms.common.AccountPicker
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -87,6 +84,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
+import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -171,6 +169,33 @@ fun safeFirebaseAuth(context: Context? = null): FirebaseAuth? = runCatching {
 private fun resolveWebClientId(context: Context): String =
     runCatching { context.getString(R.string.default_web_client_id) }.getOrNull().orEmpty()
 
+private const val PROVISIONED_FIREBASE_SHA1 = "cf8ad4e960fa2c53a3f655a71a168a738e851be3"
+
+@Suppress("DEPRECATION")
+private fun isApkSignedWithProvisionedCertificate(context: Context): Boolean = runCatching {
+    val pm = context.packageManager
+    val signatureBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val packageInfo = pm.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SIGNING_CERTIFICATES
+        )
+        val signingInfo = packageInfo.signingInfo
+        val sig = if (signingInfo?.hasMultipleSigners() == true) {
+            signingInfo.apkContentsSigners?.firstOrNull()
+        } else {
+            signingInfo?.signingCertificateHistory?.firstOrNull()
+        }
+        sig?.toByteArray()
+    } else {
+        val packageInfo = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        packageInfo.signatures?.firstOrNull()?.toByteArray()
+    } ?: return@runCatching true
+
+    val digest = MessageDigest.getInstance("SHA-1").digest(signatureBytes)
+    val currentSha1 = digest.joinToString("") { "%02x".format(it) }
+    currentSha1.equals(PROVISIONED_FIREBASE_SHA1, ignoreCase = true)
+}.getOrDefault(true)
+
 tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -244,25 +269,19 @@ private suspend fun handleGoogleCredentialResult(
 
 /**
  * Performs a real Firebase OAuth2 Web Sign-In with Google (`OAuthProvider("google.com")`).
- * Unlike CredentialManager, this uses Firebase's Web OAuth client directly in a single step
- * (no Android SHA-1 certificate mismatch on local Android Studio builds) AND returns the user's
+ * Uses Firebase's Web OAuth client directly in a SINGLE selector step and returns the user's
  * full `FirebaseUser.displayName` ("Jefferson Chaustre"), `email` ("est_jr_chaustre@fesc.edu.co"),
- * and `photoUrl` (Google profile picture)!
+ * and `photoUrl` (Google profile picture).
  */
 private suspend fun tryFirebaseWebOAuthSignIn(
     context: Context,
-    loginHintEmail: String? = null,
     onSessionEstablished: (CampusSession) -> Unit
 ): Boolean {
     val activity = context.findActivity() ?: return false
     val auth = safeFirebaseAuth(context) ?: return false
     return try {
         val provider = OAuthProvider.newBuilder("google.com").apply {
-            if (!loginHintEmail.isNullOrBlank()) {
-                addCustomParameter("login_hint", loginHintEmail)
-            } else {
-                addCustomParameter("prompt", "select_account")
-            }
+            addCustomParameter("prompt", "select_account")
             scopes = listOf("email", "profile")
         }.build()
 
@@ -280,8 +299,7 @@ private suspend fun tryFirebaseWebOAuthSignIn(
         val rawEmailFromProfile = (profileInfo?.get("email") as? String)?.trim()
 
         val email = fbUser.email?.takeIf { it.isNotBlank() }
-            ?: rawEmailFromProfile?.takeIf { it.isNotBlank() }
-            ?: loginHintEmail.orEmpty()
+            ?: rawEmailFromProfile.orEmpty()
         val displayName = fbUser.displayName?.takeIf { it.isNotBlank() }
             ?: rawNameFromProfile?.takeIf { it.isNotBlank() }
             ?: formatDisplayNameFromEmail(email)
@@ -308,40 +326,21 @@ fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
     onSessionEstablished: (CampusSession) -> Unit,
-    onLaunchSystemGoogleAccountPicker: () -> Unit,
     onFinished: () -> Unit,
     scope: CoroutineScope
 ) {
     val clientId = resolveWebClientId(context)
     val activityContext = context.findActivity() ?: context
+    val canUseNativeCredentialManager =
+        clientId.isNotBlank() && isApkSignedWithProvisionedCertificate(context)
 
     scope.launch {
-        // 1. First attempt: Jetpack CredentialManager (Single-tap native sheet when SHA-1 matches, e.g. AI Studio Preview & signed APK)
-        if (clientId.isNotBlank()) {
+        if (canUseNativeCredentialManager) {
+            // Single native CredentialManager selector when APK signature matches google-services.json
             try {
                 val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
                 val primaryRequest = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
-
-                val result = try {
-                    credentialManager.getCredential(activityContext, primaryRequest)
-                } catch (primaryError: Exception) {
-                    val msg = primaryError.message.orEmpty()
-                    // Only retry with GetGoogleIdOption if it wasn't a 28444 developer console SHA-1 rejection
-                    if (!msg.contains("28444") && !msg.contains("Developer console", ignoreCase = true)) {
-                        val fallbackGoogleIdOption = GetGoogleIdOption.Builder()
-                            .setFilterByAuthorizedAccounts(false)
-                            .setServerClientId(clientId)
-                            .setAutoSelectEnabled(false)
-                            .build()
-                        val fallbackRequest = GetCredentialRequest.Builder()
-                            .addCredentialOption(fallbackGoogleIdOption)
-                            .build()
-                        credentialManager.getCredential(activityContext, fallbackRequest)
-                    } else {
-                        throw primaryError
-                    }
-                }
-
+                val result = credentialManager.getCredential(activityContext, primaryRequest)
                 val credential = result.credential
                 if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     handleGoogleCredentialResult(context, credential.data, onSessionEstablished)
@@ -349,27 +348,27 @@ fun onGoogleSignInClicked(
                     return@launch
                 }
             } catch (e: Exception) {
-                Log.w(
-                    "Auth",
-                    "CredentialManager did not return ID token (${e.javaClass.simpleName}: ${e.message}). Using Firebase OAuthProvider.",
-                    e
-                )
+                Log.w("Auth", "CredentialManager sign-in did not complete: ${e.javaClass.simpleName}: ${e.message}", e)
+                val msg = e.message.orEmpty()
+                // Only fall back to OAuthProvider if CredentialManager itself isn't configured (e.g. 28444),
+                // never open a second selector if the user simply closed the dialog.
+                if (msg.contains("28444") || msg.contains("Developer console", ignoreCase = true)) {
+                    tryFirebaseWebOAuthSignIn(
+                        context = context,
+                        onSessionEstablished = onSessionEstablished
+                    )
+                }
+                onFinished()
+                return@launch
             }
-        }
-
-        // 2. Second attempt: Firebase OAuthProvider("google.com") Web OAuth2 flow.
-        // Works on any local debug device regardless of local SHA-1 AND retrieves full Google Name + Photo + Email!
-        val webOAuthSucceeded = tryFirebaseWebOAuthSignIn(
-            context = context,
-            onSessionEstablished = onSessionEstablished
-        )
-        if (webOAuthSucceeded) {
+        } else {
+            // Single OAuth2 selector when running with a custom/local signing certificate
+            tryFirebaseWebOAuthSignIn(
+                context = context,
+                onSessionEstablished = onSessionEstablished
+            )
             onFinished()
-            return@launch
         }
-
-        // 3. Last resort fallback if browser/CustomTabs is disabled on the device: system AccountPicker
-        onLaunchSystemGoogleAccountPicker()
     }
 }
 
@@ -403,42 +402,6 @@ fun AuthScreen(
     val coroutineScope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
-
-    val googleAccountPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val pickedAccountEmail = result.data
-            ?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-            ?.trim()
-            .orEmpty()
-
-        if (result.resultCode == Activity.RESULT_OK && pickedAccountEmail.isNotBlank()) {
-            // Try exchanging via Firebase OAuth with login_hint first to get real displayName & photoUrl,
-            // or establish session with cleaned display name if offline/unavailable
-            coroutineScope.launch {
-                val upgradedViaOAuth = tryFirebaseWebOAuthSignIn(
-                    context = context,
-                    loginHintEmail = pickedAccountEmail,
-                    onSessionEstablished = onSessionEstablished
-                )
-                isLoading = false
-                if (!upgradedViaOAuth) {
-                    val derivedName = formatDisplayNameFromEmail(pickedAccountEmail)
-                    val session = CampusSession(
-                        userId = buildDeterministicUserIdFromEmail(pickedAccountEmail),
-                        displayName = derivedName,
-                        email = pickedAccountEmail,
-                        photoUrl = "",
-                        isFirebaseAuthenticated = false
-                    )
-                    SessionPrefs.saveSession(context, session)
-                    onSessionEstablished(session)
-                }
-            }
-        } else {
-            isLoading = false
-        }
-    }
 
     LaunchedEffect(Unit) {
         val fbUser = safeFirebaseAuth(context)?.currentUser
@@ -594,19 +557,6 @@ fun AuthScreen(
                             onSessionEstablished = { session ->
                                 isLoading = false
                                 onSessionEstablished(session)
-                            },
-                            onLaunchSystemGoogleAccountPicker = {
-                                runCatching {
-                                    val pickerIntent = AccountPicker.newChooseAccountIntent(
-                                        AccountPicker.AccountChooserOptions.Builder()
-                                            .setAllowableAccountsTypes(listOf("com.google"))
-                                            .setAlwaysShowAccountPicker(true)
-                                            .build()
-                                    )
-                                    googleAccountPickerLauncher.launch(pickerIntent)
-                                }.onFailure {
-                                    isLoading = false
-                                }
                             },
                             onFinished = {
                                 isLoading = false

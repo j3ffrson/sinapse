@@ -60,9 +60,11 @@ fun FESCSynapseTheme(
     colorblindMode: Boolean = isSynapseColorblindMode,
     content: @Composable () -> Unit
 ) {
-    isSynapseDarkMode = darkTheme
-    isSynapseColorblindMode = colorblindMode
-    val colorScheme = if (darkTheme) buildDarkColorScheme() else buildLightColorScheme(colorblindMode)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    initSynapseThemePreferences(context)
+    if (darkTheme != isSynapseDarkMode) isSynapseDarkMode = darkTheme
+    if (colorblindMode != isSynapseColorblindMode) isSynapseColorblindMode = colorblindMode
+    val colorScheme = if (isSynapseDarkMode) buildDarkColorScheme() else buildLightColorScheme(isSynapseColorblindMode)
 
     MaterialTheme(
         colorScheme = colorScheme,
