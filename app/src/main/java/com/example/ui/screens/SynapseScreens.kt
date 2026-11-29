@@ -102,8 +102,7 @@ fun CampusRadarScreen(
     onOfferSosHelp: (SosAlert) -> Unit,
     onOpenSosThread: (SosAlert) -> Unit,
     onToggleResolveSos: (SosAlert) -> Unit,
-    onOpenProfileModal: () -> Unit,
-    onSeedDemo: () -> Unit
+    onOpenProfileModal: () -> Unit
 ) {
     val currentUserZone = CampusZone.fromId(profile?.currentZone ?: CampusZone.LIBRARY.id)
     val currentStatusMode = StudentStatusMode.fromId(profile?.statusMode ?: StudentStatusMode.STUDYING.id)
@@ -235,11 +234,9 @@ fun CampusRadarScreen(
             item {
                 EmptyCampusStateCard(
                     title = "No hay mesas para este filtro ahora mismo",
-                    subtitle = "Sé el primero en abrir una mesa de estudio en esta zona o recarga las sesiones activas del campus.",
+                    subtitle = "Sé el primero en abrir una mesa de estudio en esta zona del campus.",
                     primaryActionLabel = "Abrir Mesa de Estudio",
-                    onPrimaryAction = { onOpenCreateTable(selectedZone ?: currentUserZone) },
-                    secondaryActionLabel = "Sincronizar Semana de Parciales",
-                    onSecondaryAction = onSeedDemo
+                    onPrimaryAction = { onOpenCreateTable(selectedZone ?: currentUserZone) }
                 )
             }
         } else {
@@ -263,8 +260,7 @@ fun StudyTablesScreen(
     onSelectZone: (CampusZone?) -> Unit,
     onOpenCreateTable: () -> Unit,
     onToggleJoinTable: (StudyTable) -> Unit,
-    onOpenTableThread: (StudyTable) -> Unit,
-    onSeedDemo: () -> Unit
+    onOpenTableThread: (StudyTable) -> Unit
 ) {
     val filteredTables = remember(studyTables, selectedZone, searchQuery) {
         studyTables.filter { table ->
@@ -379,9 +375,7 @@ fun StudyTablesScreen(
                     title = "Sin mesas activas para tu búsqueda",
                     subtitle = "Abre tu propia mesa en Biblioteca, Cubículos o Plazoleta para que otros compañeros se sumen.",
                     primaryActionLabel = "Abrir Mesa de Estudio",
-                    onPrimaryAction = onOpenCreateTable,
-                    secondaryActionLabel = "Recargar Mesas FESC",
-                    onSecondaryAction = onSeedDemo
+                    onPrimaryAction = onOpenCreateTable
                 )
             }
         } else {
@@ -402,8 +396,7 @@ fun SosRadarScreen(
     onOpenLaunchSos: () -> Unit,
     onOfferHelp: (SosAlert) -> Unit,
     onOpenSosThread: (SosAlert) -> Unit,
-    onToggleResolve: (SosAlert) -> Unit,
-    onSeedDemo: () -> Unit
+    onToggleResolve: (SosAlert) -> Unit
 ) {
     var showResolved by remember { mutableStateOf(false) }
 
@@ -523,9 +516,7 @@ fun SosRadarScreen(
                     title = if (showResolved) "Aún no hay alertas SOS marcadas como resueltas" else "¡Todo despejado! No hay alertas SOS pendientes",
                     subtitle = "Si tienes una duda urgente antes de tu examen parcial, lanza una alerta SOS indicando en qué mesa estás.",
                     primaryActionLabel = "Lanzar Alerta SOS Ahora",
-                    onPrimaryAction = onOpenLaunchSos,
-                    secondaryActionLabel = "Cargar Alertas de Ejemplo",
-                    onSecondaryAction = onSeedDemo
+                    onPrimaryAction = onOpenLaunchSos
                 )
             }
         } else {
@@ -1180,9 +1171,7 @@ private fun EmptyCampusStateCard(
     title: String,
     subtitle: String,
     primaryActionLabel: String,
-    onPrimaryAction: () -> Unit,
-    secondaryActionLabel: String,
-    onSecondaryAction: () -> Unit
+    onPrimaryAction: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1208,44 +1197,23 @@ private fun EmptyCampusStateCard(
                 color = SynapseTextSecondary
             )
             Spacer(modifier = Modifier.height(16.dp))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Button(
+                onClick = onPrimaryAction,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SynapseCyan,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
             ) {
-                Button(
-                    onClick = onPrimaryAction,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SynapseCyan,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    Text(
-                        text = primaryActionLabel,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                OutlinedButton(
-                    onClick = onSecondaryAction,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, SynapseBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = secondaryActionLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = primaryActionLabel,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

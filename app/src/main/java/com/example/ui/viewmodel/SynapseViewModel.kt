@@ -26,7 +26,11 @@ class SynapseViewModel(
     private val initialDisplayName: String
 ) : ViewModel() {
 
-    private var hasTriggeredInitialSeed = false
+    init {
+        viewModelScope.launch {
+            repository.purgeLegacyDemoData()
+        }
+    }
 
     val profileState: StateFlow<UiState<StudentProfile?>> = repository
         .observeStudentProfile(currentUserId)
@@ -44,10 +48,6 @@ class SynapseViewModel(
     val studyTablesState: StateFlow<UiState<List<StudyTable>>> = repository
         .observeStudyTables(currentUserId)
         .map<List<StudyTable>, UiState<List<StudyTable>>> { tables ->
-            if (tables.isEmpty() && !hasTriggeredInitialSeed) {
-                hasTriggeredInitialSeed = true
-                seedDefaultCampusScenario()
-            }
             UiState.Success(tables)
         }
         .catch { error ->
@@ -132,7 +132,7 @@ class SynapseViewModel(
                 "Estructura de Datos y Algoritmos",
                 "Contabilidad General y Costos"
             ),
-            helpedPeersCount = 4L
+            helpedPeersCount = 0L
         )
     }
 
@@ -332,23 +332,6 @@ class SynapseViewModel(
                 noteImageBase64 = noteImageBase64
             ).onFailure {
                 _bannerMessage.value = it.localizedMessage ?: "Error al enviar el mensaje"
-            }
-        }
-    }
-
-    fun seedDefaultCampusScenario() {
-        val profile = currentProfileOrDefault()
-        viewModelScope.launch {
-            _isBusy.value = true
-            val result = repository.seedCampusNetworkScenario(
-                studentName = profile.displayName.ifBlank { initialDisplayName.ifBlank { "Estudiante FESC" } },
-                studentProgram = profile.program
-            )
-            _isBusy.value = false
-            result.onSuccess {
-                _bannerMessage.value = "Red FESC Synapse sincronizada con mesas y alertas activas en el campus"
-            }.onFailure {
-                Log.w(TAG, "Failed to seed campus scenario", it)
             }
         }
     }

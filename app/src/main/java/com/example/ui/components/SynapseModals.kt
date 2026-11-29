@@ -127,7 +127,7 @@ fun CreateStudyTableScreen(
     var subject by remember { mutableStateOf(FESC_COMMON_SUBJECTS.first()) }
     var topic by remember { mutableStateOf("") }
     var selectedZone by remember { mutableStateOf(initialZone) }
-    var spotReference by remember { mutableStateOf("Mesa 3 junto al ventanal") }
+    var spotReference by remember { mutableStateOf("") }
     var studyVibe by remember { mutableStateOf("Resolución de taller") }
     var maxSeats by remember { mutableIntStateOf(5) }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -473,7 +473,7 @@ fun LaunchSosAlertScreen(
     var questionDetail by remember { mutableStateOf("") }
     var examUrgency by remember { mutableStateOf("Parcial en 1 hora") }
     var selectedZone by remember { mutableStateOf(initialZone) }
-    var spotReference by remember { mutableStateOf("Biblioteca Piso 2 • Mesa 6") }
+    var spotReference by remember { mutableStateOf("") }
     var noteImageBase64 by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -654,76 +654,33 @@ fun LaunchSosAlertScreen(
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SynapseCyan),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("sos_pick_note_photo_button")
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SynapseCyan),
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .height(44.dp)
-                                .testTag("sos_pick_note_photo_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AddPhotoAlternate,
-                                contentDescription = null,
-                                tint = SynapseCyan,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Subir Apuntes",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SynapseCyan,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                noteImageBase64 = generateSampleNoteImageBase64(
-                                    headerTitle = "Apunte SOS • $subject",
-                                    lines = listOf(
-                                        "Tema: ${questionTitle.ifBlank { "Desarrollo del taller de parcial" }}",
-                                        "1) Planteamiento inicial en el cuaderno:",
-                                        "   f(x) = ∫ (2x · cos(x)) dx  [Por partes]",
-                                        "2) u = 2x  => du = 2 dx | dv = cos(x)dx",
-                                        "3) Duda en el signo del segundo término:",
-                                        "   ¿Queda 2x·sen(x) + 2·cos(x) + C?"
-                                    ),
-                                    isMentorSolution = false
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SynapseBorder),
-                            modifier = Modifier
-                                .weight(0.95f)
-                                .height(44.dp)
-                                .testTag("sos_sample_note_photo_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Apunte Demo",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.AddPhotoAlternate,
+                            contentDescription = null,
+                            tint = SynapseCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Subir Foto de Apuntes",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SynapseCyan,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                     }
 
                     if (noteImageBase64.isNotBlank()) {
@@ -1225,7 +1182,7 @@ fun CollaborationThreadScreen(
                             )
                         },
                         modifier = Modifier
-                            .weight(0.95f)
+                            .weight(1f)
                             .height(36.dp)
                             .testTag("thread_pick_note_photo_button"),
                         shape = RoundedCornerShape(10.dp),
@@ -1245,35 +1202,6 @@ fun CollaborationThreadScreen(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            draftNoteImageBase64 = generateSampleNoteImageBase64(
-                                headerTitle = "Solución Paso a Paso • $subtitle",
-                                lines = listOf(
-                                    "1) Despejamos la variable auxiliar:",
-                                    "   h = H · (1 - r / R)",
-                                    "2) Reemplazamos en la función objetivo:",
-                                    "   V(r) = π · H · (r² - r³ / R)",
-                                    "3) Igualamos derivada a cero (dV/dr = 0):",
-                                    "   r_óptimo = (2/3)·R  |  h_óptimo = (1/3)·H"
-                                ),
-                                isMentorSolution = true
-                            )
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(SynapseElevatedSurface)
-                            .testTag("thread_sample_note_photo_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = "Generar apunte de solución de ejemplo",
-                            tint = SynapseCyan,
-                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -1336,7 +1264,6 @@ fun StudentProfileScreen(
         statusMode: StudentStatusMode,
         enrolledSubjects: List<String>
     ) -> Unit,
-    onReseedCampusDemo: () -> Unit,
     onSignOut: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -1716,53 +1643,31 @@ fun StudentProfileScreen(
             border = BorderStroke(1.dp, SynapseBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                OutlinedButton(
+                    onClick = onSignOut,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, SynapseCoralSos),
+                    modifier = Modifier
+                        .weight(0.9f)
+                        .height(50.dp)
+                        .testTag("sign_out_button")
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            onReseedCampusDemo()
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SynapseBorder),
-                        modifier = Modifier
-                            .weight(1.15f)
-                            .height(46.dp)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Recargar Demo", maxLines = 1)
-                    }
-
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SynapseCoralSos),
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .height(46.dp)
-                            .testTag("sign_out_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Logout,
-                            contentDescription = null,
-                            tint = SynapseCoralSos,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Salir", color = SynapseCoralSos, maxLines = 1)
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Logout,
+                        contentDescription = null,
+                        tint = SynapseCoralSos,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cerrar Sesión", color = SynapseCoralSos, maxLines = 1)
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
 
                 Button(
                     onClick = {
@@ -1777,7 +1682,7 @@ fun StudentProfileScreen(
                         onDismiss()
                     },
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1.35f)
                         .height(50.dp)
                         .testTag("save_profile_button"),
                     shape = RoundedCornerShape(14.dp),
@@ -1786,7 +1691,7 @@ fun StudentProfileScreen(
                         contentColor = Color.White
                     )
                 ) {
-                    Text("Guardar Perfil y Estado en Vivo", fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Guardar Cambios", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

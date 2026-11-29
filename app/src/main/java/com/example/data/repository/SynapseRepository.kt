@@ -8,7 +8,6 @@ import com.example.data.model.SosAlert
 import com.example.data.model.StudentProfile
 import com.example.data.model.StudentStatusMode
 import com.example.data.model.StudyTable
-import com.example.ui.components.generateSampleNoteImageBase64
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -100,7 +99,8 @@ class SynapseRepository(
                     val tables = snapshot?.toObjects(
                         StudyTable::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )?.sortedByDescending { it.createdAt ?: Timestamp(0, 0) } ?: emptyList()
+                    )?.filterNot { isLegacyDemoDocumentId(it.id) }
+                        ?.sortedByDescending { it.createdAt ?: Timestamp(0, 0) } ?: emptyList()
                     trySend(tables)
                 }
             awaitClose { registration.remove() }
@@ -123,10 +123,11 @@ class SynapseRepository(
                     val alerts = snapshot?.toObjects(
                         SosAlert::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )?.sortedWith(
-                        compareBy<SosAlert> { it.isResolved }
-                            .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
-                    ) ?: emptyList()
+                    )?.filterNot { isLegacyDemoDocumentId(it.id) }
+                        ?.sortedWith(
+                            compareBy<SosAlert> { it.isResolved }
+                                .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        ) ?: emptyList()
                     trySend(alerts)
                 }
             awaitClose { registration.remove() }
@@ -149,7 +150,8 @@ class SynapseRepository(
                     val messages = snapshot?.toObjects(
                         CollaborationMessage::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )?.sortedBy { it.createdAt ?: Timestamp(0, 0) } ?: emptyList()
+                    )?.filterNot { isLegacyDemoDocumentId(it.id) || isLegacyDemoDocumentId(it.parentId) }
+                        ?.sortedBy { it.createdAt ?: Timestamp(0, 0) } ?: emptyList()
                     trySend(messages)
                 }
             awaitClose { registration.remove() }
@@ -638,320 +640,61 @@ class SynapseRepository(
         }
     }
 
-    suspend fun seedCampusNetworkScenario(
-        studentName: String,
-        studentProgram: String
-    ): Result<Unit> = runCatching {
-        val uid = requireUserId()
-        saveOrUpdateProfile(
-            displayName = studentName,
-            program = studentProgram,
-            semester = 5,
-            currentZone = CampusZone.LIBRARY.id,
-            statusMode = StudentStatusMode.STUDYING.id,
-            enrolledSubjects = listOf(
-                "Cálculo Diferencial e Integral",
-                "Estructura de Datos y Algoritmos",
-                "Contabilidad General y Costos",
-                "Estadística Inferencial"
-            ),
-            helpedPeersCount = 4
-        ).getOrThrow()
+    private fun isLegacyDemoDocumentId(id: String): Boolean {
+        return LEGACY_DEMO_SUFFIXES.any { suffix -> id.endsWith(suffix) }
+    }
 
-        data class SeedTable(
-            val id: String,
-            val subject: String,
-            val topic: String,
-            val campusZone: String,
-            val spotReference: String,
-            val studyVibe: String,
-            val hostName: String,
-            val hostProgram: String,
-            val maxSeats: Int,
-            val occupiedSeats: Int,
-            val participantNames: List<String>,
-            val isJoinedByCurrentUser: Boolean
-        )
-
-        val sampleTables = listOf(
-            SeedTable(
-                id = "table_fesc_calc_lib",
-                subject = "Cálculo Diferencial e Integral",
-                topic = "Integrales por sustitución trigonométrica y fracciones parciales",
-                campusZone = CampusZone.LIBRARY.id,
-                spotReference = "Biblioteca Piso 2 • Mesa 4 junto al ventanal",
-                studyVibe = "Resolución de taller",
-                hostName = "Camila Vargas",
-                hostProgram = "Ingeniería de Software • 4° Sem",
-                maxSeats = 5,
-                occupiedSeats = 3,
-                participantNames = listOf("Camila Vargas", "Andrés Peñaranda", "Juliana Mora"),
-                isJoinedByCurrentUser = false
-            ),
-            SeedTable(
-                id = "table_fesc_algo_labs",
-                subject = "Estructura de Datos y Algoritmos",
-                topic = "Árboles AVL, recorridos BFS/DFS y complejidad Big-O para el parcial",
-                campusZone = CampusZone.LABS.id,
-                spotReference = "Laboratorio 302 Bloque A • Mesón Central",
-                studyVibe = "Práctica en código",
-                hostName = "Mateo Contreras",
-                hostProgram = "Ingeniería de Software • 5° Sem",
-                maxSeats = 6,
-                occupiedSeats = 4,
-                participantNames = listOf("Mateo Contreras", "Laura Jaimes", "Diego Leal", "Kevin Rincón"),
-                isJoinedByCurrentUser = false
-            ),
-            SeedTable(
-                id = "table_fesc_fin_cub",
-                subject = "Contabilidad General y Costos",
-                topic = "Balance general, estado de resultados y cierre contable",
-                campusZone = CampusZone.CUBICLES.id,
-                spotReference = "Cubículo de Estudio #3 (Con tablero acrílico)",
-                studyVibe = "Simulacro de parcial",
-                hostName = "Valentina Quintero",
-                hostProgram = "Administración Financiera • 4° Sem",
-                maxSeats = 4,
-                occupiedSeats = 2,
-                participantNames = listOf("Valentina Quintero", "Santiago Gómez"),
-                isJoinedByCurrentUser = false
-            ),
-            SeedTable(
-                id = "table_fesc_ux_plaza",
-                subject = "Diseño de Interfaces UX/UI",
-                topic = "Heurísticas de Nielsen, sistemas de grillas y prototipado móvil",
-                campusZone = CampusZone.PLAZA.id,
-                spotReference = "Plazoleta Principal • Mesa sombreada #2",
-                studyVibe = "Debate y revisión",
-                hostName = "Daniela Serrano",
-                hostProgram = "Diseño Gráfico • 6° Sem",
-                maxSeats = 5,
-                occupiedSeats = 2,
-                participantNames = listOf("Daniela Serrano", "Felipe Duarte"),
-                isJoinedByCurrentUser = false
-            ),
-            SeedTable(
-                id = "table_fesc_stat_cafe",
-                subject = "Estadística Inferencial",
-                topic = "Distribución normal, intervalos de confianza y pruebas de hipótesis",
-                campusZone = CampusZone.CAFETERIA.id,
-                spotReference = "Cafetería Central • Mesa larga frente a barra",
-                studyVibe = "Ejercicios paso a paso",
-                hostName = "Sebastián Lindarte",
-                hostProgram = "Negocios Internacionales • 5° Sem",
-                maxSeats = 6,
-                occupiedSeats = 3,
-                participantNames = listOf("Sebastián Lindarte", "Paula Laguado", "Nicolás Vera"),
-                isJoinedByCurrentUser = false
-            )
-        )
-
-        data class SeedSos(
-            val id: String,
-            val subject: String,
-            val questionTitle: String,
-            val questionDetail: String,
-            val examUrgency: String,
-            val campusZone: String,
-            val spotReference: String,
-            val authorName: String,
-            val authorProgram: String,
-            val helperNames: List<String>,
-            val responsesCount: Int
-        )
-
-        val sampleSos = listOf(
-            SeedSos(
-                id = "sos_fesc_calc_1",
-                subject = "Cálculo Diferencial e Integral",
-                questionTitle = "Auxilio con optimización de derivadas antes del parcial de las 6 PM",
-                questionDetail = "Estoy en el ejercicio 7 de la guía del profesor: hallar las dimensiones del cilindro inscrito en un cono para maximizar volumen. No logro plantear la ecuación secundaria.",
-                examUrgency = "Parcial en 1 hora",
-                campusZone = CampusZone.LIBRARY.id,
-                spotReference = "Biblioteca Piso 2 • Mesa individual #9 (buzo negro)",
-                authorName = "Alejandro Chacón",
-                authorProgram = "Ingeniería de Software • 3° Sem",
-                helperNames = listOf("Camila Vargas"),
-                responsesCount = 1
-            ),
-            SeedSos(
-                id = "sos_fesc_poo_2",
-                subject = "Programación Orientada a Objetos",
-                questionTitle = "Error con polimorfismo e interfaces en el proyecto del parcial",
-                questionDetail = "Mi clase abstracta no me deja sobrescribir el método calcularLiquidacion() cuando implemento la interfaz en el módulo de nómina. ¿Alguien en salas de cómputo me explica 5 minutos?",
-                examUrgency = "Parcial en 2 horas",
-                campusZone = CampusZone.LABS.id,
-                spotReference = "Sala de Cómputo 301 • Equipo #14",
-                authorName = "Mariana Bautista",
-                authorProgram = "Ingeniería de Software • 4° Sem",
-                helperNames = emptyList(),
-                responsesCount = 0
-            ),
-            SeedSos(
-                id = "sos_fesc_fin_3",
-                subject = "Matemática Financiera",
-                questionTitle = "¿Cómo convertir tasa efectiva anual a nominal trimestre anticipado?",
-                questionDetail = "Tengo la fórmula de equivalencia de tasas pero al amortizar la tabla con cuota fija me da una diferencia en el tercer periodo. Estoy con calculadora financiera en cubículos.",
-                examUrgency = "Parcial hoy 7:00 PM",
-                campusZone = CampusZone.CUBICLES.id,
-                spotReference = "Cubículo #1 • Entrada derecha",
-                authorName = "Carlos Eduardo Niño",
-                authorProgram = "Administración Financiera • 5° Sem",
-                helperNames = listOf("Valentina Quintero"),
-                responsesCount = 1
-            )
-        )
-
-        val sampleStudentNoteBase64 = generateSampleNoteImageBase64(
-            headerTitle = "Apunte SOS • Ejercicio 7 (Cilindro en Cono)",
-            lines = listOf(
-                "Datos del ejercicio 7 (Cálculo FESC):",
-                "Cono circular recto de radio R y altura H",
-                "Volumen del cilindro inscrito:",
-                "V = π · r² · h   (¿Cómo relaciono h con r?)",
-                "Intenté Pitágoras: R² + H² = L² pero me",
-                "quedan dos variables al derivar dV/dr = 0"
-            ),
-            isMentorSolution = false
-        )
-        val sampleMentorNoteBase64 = generateSampleNoteImageBase64(
-            headerTitle = "Solución Paso a Paso • Camila Vargas",
-            lines = listOf(
-                "1) Por triángulos semejantes en el corte:",
-                "   (H - h) / r = H / R  =>  h = H · (1 - r/R)",
-                "2) Reemplaza h en la ecuación de volumen:",
-                "   V(r) = π · H · (r² - r³ / R)",
-                "3) Deriva e iguala a 0:",
-                "   V'(r) = π · H · (2r - 3r²/R) = 0 => r = 2R/3"
-            ),
-            isMentorSolution = true
-        )
-
+    suspend fun purgeLegacyDemoData(): Result<Unit> = runCatching {
         val firestore = db
         if (useLocalStore || firestore == null) {
-            val now = Timestamp.now()
-            localTablesFlow.value = sampleTables.map { t ->
-                StudyTable(
-                    id = "${uid}_${t.id}",
-                    userId = uid,
-                    subject = t.subject,
-                    topic = t.topic,
-                    campusZone = t.campusZone,
-                    spotReference = t.spotReference,
-                    studyVibe = t.studyVibe,
-                    hostName = t.hostName,
-                    hostProgram = t.hostProgram,
-                    maxSeats = t.maxSeats.toLong(),
-                    occupiedSeats = t.occupiedSeats.toLong(),
-                    participantNames = t.participantNames,
-                    isJoinedByCurrentUser = t.isJoinedByCurrentUser,
-                    isActive = true,
-                    createdAt = now,
-                    updatedAt = now
-                )
+            localTablesFlow.value = localTablesFlow.value.filterNot { isLegacyDemoDocumentId(it.id) }
+            localSosFlow.value = localSosFlow.value.filterNot { isLegacyDemoDocumentId(it.id) }
+            localMessagesFlow.value = localMessagesFlow.value.filterNot {
+                isLegacyDemoDocumentId(it.id) || isLegacyDemoDocumentId(it.parentId)
             }
-            localSosFlow.value = sampleSos.mapIndexed { index, s ->
-                SosAlert(
-                    id = "${uid}_${s.id}",
-                    userId = uid,
-                    subject = s.subject,
-                    questionTitle = s.questionTitle,
-                    questionDetail = s.questionDetail,
-                    examUrgency = s.examUrgency,
-                    campusZone = s.campusZone,
-                    spotReference = s.spotReference,
-                    authorName = s.authorName,
-                    authorProgram = s.authorProgram,
-                    isResolved = false,
-                    helperNames = s.helperNames,
-                    isCurrentUserHelping = false,
-                    responsesCount = s.responsesCount.toLong(),
-                    noteImageBase64 = if (index == 0) sampleStudentNoteBase64 else "",
-                    createdAt = now,
-                    updatedAt = now
-                )
-            }
-            localMessagesFlow.value = listOf(
-                CollaborationMessage(
-                    id = "${uid}_msg_init_1",
-                    userId = uid,
-                    parentId = "${uid}_sos_fesc_calc_1",
-                    parentType = "SOS",
-                    senderName = "Camila Vargas",
-                    senderRole = "Mentora • Ing. Software",
-                    content = "¡Usa semejanza de triángulos! H_cono / R_cono = (H_cono - h_cilindro) / r_cilindro. Te adjunto la foto de mi cuaderno con el despeje completo hasta llegar a r = 2R/3.",
-                    isGoingInPerson = true,
-                    noteImageBase64 = sampleMentorNoteBase64,
-                    createdAt = now,
-                    updatedAt = now
-                )
-            )
             return@runCatching
         }
 
-        for (t in sampleTables) {
-            val docRef = firestore.collection("study_tables").document("${uid}_${t.id}")
-            val payload = mapOf(
-                "userId" to uid,
-                "subject" to t.subject,
-                "topic" to t.topic,
-                "campusZone" to t.campusZone,
-                "spotReference" to t.spotReference,
-                "studyVibe" to t.studyVibe,
-                "hostName" to t.hostName,
-                "hostProgram" to t.hostProgram,
-                "maxSeats" to t.maxSeats,
-                "occupiedSeats" to t.occupiedSeats,
-                "participantNames" to t.participantNames,
-                "isJoinedByCurrentUser" to t.isJoinedByCurrentUser,
-                "isActive" to true,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-        }
+        val uid = auth?.currentUser?.uid ?: return@runCatching
+        val legacyTableIds = listOf(
+            "table_fesc_calc_lib",
+            "table_fesc_algo_labs",
+            "table_fesc_fin_cub",
+            "table_fesc_ux_plaza",
+            "table_fesc_stat_cafe"
+        )
+        val legacySosIds = listOf(
+            "sos_fesc_calc_1",
+            "sos_fesc_poo_2",
+            "sos_fesc_fin_3"
+        )
 
-        for ((index, s) in sampleSos.withIndex()) {
-            val docId = "${uid}_${s.id}"
-            val docRef = firestore.collection("sos_alerts").document(docId)
-            val payload = buildMap<String, Any> {
-                put("userId", uid)
-                put("subject", s.subject)
-                put("questionTitle", s.questionTitle)
-                put("questionDetail", s.questionDetail)
-                put("examUrgency", s.examUrgency)
-                put("campusZone", s.campusZone)
-                put("spotReference", s.spotReference)
-                put("authorName", s.authorName)
-                put("authorProgram", s.authorProgram)
-                put("isResolved", false)
-                put("helperNames", s.helperNames)
-                put("isCurrentUserHelping", false)
-                put("responsesCount", s.responsesCount)
-                if (index == 0 && sampleStudentNoteBase64.isNotEmpty()) {
-                    put("noteImageBase64", sampleStudentNoteBase64)
-                }
-                put("createdAt", FieldValue.serverTimestamp())
-                put("updatedAt", FieldValue.serverTimestamp())
+        for (tableSuffix in legacyTableIds) {
+            runCatching {
+                firestore.collection("study_tables").document("${uid}_$tableSuffix").delete().await()
             }
-            docRef.set(payload).await()
         }
+        for (sosSuffix in legacySosIds) {
+            runCatching {
+                firestore.collection("sos_alerts").document("${uid}_$sosSuffix").delete().await()
+            }
+        }
+        runCatching {
+            firestore.collection("collaboration_messages").document("${uid}_msg_init_1").delete().await()
+        }
+    }
 
-        val initialMsgRef = firestore.collection("collaboration_messages").document("${uid}_msg_init_1")
-        val initMsgPayload = buildMap<String, Any> {
-            put("userId", uid)
-            put("parentId", "${uid}_sos_fesc_calc_1")
-            put("parentType", "SOS")
-            put("senderName", "Camila Vargas")
-            put("senderRole", "Mentora • Ing. Software")
-            put("content", "¡Usa semejanza de triángulos! H_cono / R_cono = (H_cono - h_cilindro) / r_cilindro. Te adjunto la foto de mi cuaderno con el despeje completo hasta llegar a r = 2R/3.")
-            put("isGoingInPerson", true)
-            if (sampleMentorNoteBase64.isNotEmpty()) {
-                put("noteImageBase64", sampleMentorNoteBase64)
-            }
-            put("createdAt", FieldValue.serverTimestamp())
-            put("updatedAt", FieldValue.serverTimestamp())
-        }
-        initialMsgRef.set(initMsgPayload).await()
+    private companion object {
+        val LEGACY_DEMO_SUFFIXES = listOf(
+            "_table_fesc_calc_lib",
+            "_table_fesc_algo_labs",
+            "_table_fesc_fin_cub",
+            "_table_fesc_ux_plaza",
+            "_table_fesc_stat_cafe",
+            "_sos_fesc_calc_1",
+            "_sos_fesc_poo_2",
+            "_sos_fesc_fin_3",
+            "_msg_init_1"
+        )
     }
 }

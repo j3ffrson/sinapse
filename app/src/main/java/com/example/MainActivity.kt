@@ -484,7 +484,6 @@ fun MainSynapseScaffold(
                             enrolledSubjects = subjects
                         )
                     },
-                    onReseedCampusDemo = viewModel::seedDefaultCampusScenario,
                     onSignOut = {
                         showProfileDialog = false
                         signOut(
@@ -650,8 +649,7 @@ fun MainSynapseScaffold(
                                     )
                                 },
                                 onToggleResolveSos = viewModel::toggleResolveSos,
-                                onOpenProfileModal = { showProfileDialog = true },
-                                onSeedDemo = viewModel::seedDefaultCampusScenario
+                                onOpenProfileModal = { showProfileDialog = true }
                             )
                         }
 
@@ -673,8 +671,7 @@ fun MainSynapseScaffold(
                                         spotReference = table.spotReference,
                                         detailDescription = table.topic
                                     )
-                                },
-                                onSeedDemo = viewModel::seedDefaultCampusScenario
+                                }
                             )
                         }
 
@@ -694,8 +691,7 @@ fun MainSynapseScaffold(
                                         parentNoteImageBase64 = alert.noteImageBase64
                                     )
                                 },
-                                onToggleResolve = viewModel::toggleResolveSos,
-                                onSeedDemo = viewModel::seedDefaultCampusScenario
+                                onToggleResolve = viewModel::toggleResolveSos
                             )
                         }
                     }

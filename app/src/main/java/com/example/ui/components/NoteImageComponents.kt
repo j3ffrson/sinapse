@@ -3,10 +3,6 @@ package com.example.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Typeface
 import android.net.Uri
 import android.util.Base64
 import androidx.compose.foundation.BorderStroke
@@ -98,85 +94,6 @@ fun encodeUriToCompressedBase64(
     val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
     if (encoded.length <= 450_000) encoded else null
 }.getOrNull()
-
-/**
- * Generates a realistic notebook/whiteboard study note image as a Base64 JPEG string.
- * Useful both as a quick sample note attachment on emulators and for demonstrating
- * handwritten math/algorithm notes in SOS alerts and mentor responses.
- */
-fun generateSampleNoteImageBase64(
-    headerTitle: String = "Apuntes de Estudio FESC",
-    lines: List<String> = listOf(
-        "1) Volumen cilindro: V = π · r² · h",
-        "2) Semejanza cono-cilindro:",
-        "   (H - h) / r = H / R  =>  h = H · (1 - r / R)",
-        "3) Sustituyendo h en V(r):",
-        "   V(r) = π · H · (r² - r³ / R)",
-        "4) Derivando dV/dr = 0  =>  2r - 3r²/R = 0  =>  r = 2R / 3"
-    ),
-    isMentorSolution: Boolean = false
-): String = runCatching {
-    val width = 640
-    val height = 380
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-
-    // Notebook paper background
-    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (isMentorSolution) android.graphics.Color.parseColor("#F4FBF7")
-        else android.graphics.Color.parseColor("#FFFDF7")
-    }
-    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
-
-    // Ruled horizontal notebook lines
-    val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#DCE4EC")
-        strokeWidth = 1.5f
-    }
-    var yLine = 64f
-    while (yLine < height) {
-        canvas.drawLine(0f, yLine, width.toFloat(), yLine, gridPaint)
-        yLine += 38f
-    }
-
-    // Left red notebook margin line
-    val marginPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#F2A6A6")
-        strokeWidth = 2.5f
-    }
-    canvas.drawLine(58f, 0f, 58f, height.toFloat(), marginPaint)
-
-    // Top badge bar
-    val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (isMentorSolution) android.graphics.Color.parseColor("#1E6B45")
-        else android.graphics.Color.parseColor("#B71C1C")
-    }
-    canvas.drawRoundRect(RectF(74f, 16f, 616f, 54f), 10f, 10f, badgePaint)
-
-    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        textSize = 21f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    canvas.drawText(headerTitle.take(46), 88f, 42f, titlePaint)
-
-    // Handwritten-style ink lines
-    val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#1D2939")
-        textSize = 20f
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-    }
-
-    var textY = 94f
-    lines.take(7).forEach { line ->
-        canvas.drawText(line.take(48), 76f, textY, inkPaint)
-        textY += 42f
-    }
-
-    val out = ByteArrayOutputStream()
-    bitmap.compress(Bitmap.CompressFormat.JPEG, 75, out)
-    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-}.getOrDefault("")
 
 @Composable
 fun rememberNoteImageBitmap(base64String: String): ImageBitmap? {
