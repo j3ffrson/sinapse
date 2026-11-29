@@ -154,11 +154,12 @@ fun AppNavigation(auth: FirebaseAuth? = null) {
         when {
             activeFirebaseUser != null -> {
                 val email = activeFirebaseUser.email ?: savedSession?.email.orEmpty()
-                val photoUrl = activeFirebaseUser.photoUrl?.toString()
+                val photoUrl = activeFirebaseUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
                     ?: savedSession?.photoUrl.orEmpty()
-                val displayName = savedSession?.displayName?.takeIf {
-                    it.isNotBlank() && it != "Estudiante FESC"
-                } ?: activeFirebaseUser.displayName?.takeIf { it.isNotBlank() }
+                val displayName = activeFirebaseUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: savedSession?.displayName?.takeIf {
+                        it.isNotBlank() && it != "Estudiante FESC" && !it.startsWith("Est ", ignoreCase = true)
+                    }
                     ?: formatDisplayNameFromEmail(email)
                 CampusSession(
                     userId = activeFirebaseUser.uid,

@@ -119,16 +119,37 @@ val FESC_COMMON_SUBJECTS = listOf(
 )
 
 fun formatDisplayNameFromEmail(email: String, fallback: String = "Estudiante FESC"): String {
-    val prefix = email.trim().substringBefore("@").trim()
-    if (prefix.isBlank()) return fallback
-    return prefix
+    val rawPrefix = email.trim().substringBefore("@").trim()
+    if (rawPrefix.isBlank()) return fallback
+    val cleanedPrefix = rawPrefix
+        .removePrefix("est_")
+        .removePrefix("est.")
+        .removePrefix("est-")
+        .removePrefix("doc_")
+        .removePrefix("doc.")
+        .removePrefix("adm_")
+        .trim()
+        .ifBlank { rawPrefix }
+
+    val tokens = cleanedPrefix
         .split(".", "_", "-")
         .map { it.trim() }
         .filter { it.isNotEmpty() }
+
+    // If first token is 1-2 letters (e.g., "jr" in "est_jr_chaustre") and there's a surname, format cleanly
+    return tokens
         .joinToString(" ") { part ->
             part.lowercase().replaceFirstChar { it.titlecase() }
         }
         .ifBlank { fallback }
+}
+
+fun isRawEmailDerivedPlaceholderName(name: String): Boolean {
+    val trimmed = name.trim()
+    return trimmed.isBlank() ||
+        trimmed.equals("Estudiante FESC", ignoreCase = true) ||
+        trimmed.startsWith("Est ", ignoreCase = true) ||
+        trimmed.startsWith("Est_", ignoreCase = true)
 }
 
 @IgnoreExtraProperties

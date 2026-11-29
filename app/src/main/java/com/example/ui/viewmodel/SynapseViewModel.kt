@@ -11,6 +11,7 @@ import com.example.data.model.StudentStatusMode
 import com.example.data.model.StudyTable
 import com.example.data.model.UiState
 import com.example.data.model.formatDisplayNameFromEmail
+import com.example.data.model.isRawEmailDerivedPlaceholderName
 import com.example.data.repository.SynapseRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -81,14 +82,16 @@ class SynapseViewModel(
                 photoUrl = initial.photoUrl
             )
         } else {
+            val isStalePrefixName = isRawEmailDerivedPlaceholderName(existing.displayName) &&
+                resolvedInitialName != existing.displayName &&
+                resolvedInitialName != "Estudiante FESC"
             val shouldUpdateGoogleIdentity =
-                (existing.displayName.isBlank() || existing.displayName == "Estudiante FESC") &&
-                    resolvedInitialName != "Estudiante FESC" ||
+                isStalePrefixName ||
                     (existing.email.isBlank() && initialEmail.isNotBlank()) ||
                     (existing.photoUrl.isBlank() && initialPhotoUrl.isNotBlank())
 
             if (shouldUpdateGoogleIdentity) {
-                val updatedName = if (existing.displayName.isBlank() || existing.displayName == "Estudiante FESC") {
+                val updatedName = if (isStalePrefixName) {
                     resolvedInitialName
                 } else {
                     existing.displayName
